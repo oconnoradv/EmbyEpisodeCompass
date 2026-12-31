@@ -50,24 +50,37 @@ namespace EpisodeCompass.Core
             SeasonResult Season(int number) =>
                 seasons.TryGetValue(number, out var s) ? s : seasons[number] = new SeasonResult { Number = number };
 
+            var undated = new Dictionary<int, List<int?>>();
+            void Track(int number, AirState air, bool available, int? episode)
+            {
+                if (air != AirState.Unknown || available) return;
+                if (!undated.TryGetValue(number, out var list)) undated[number] = list = new List<int?>();
+                list.Add(episode);
+            }
+
             foreach (var pair in numbered.OrderBy(p => p.Key.Season).ThenBy(p => p.Key.Number))
             {
                 var season = Season(pair.Key.Season);
                 var available = localKeys.Contains(pair.Key);
-                Count(season, GetAirState(pair.Value, now), available, pair.Key.Number);
+                var air = GetAirState(pair.Value, now);
+                Track(pair.Key.Season, air, available, pair.Key.Number);
+                Count(season, air, available, pair.Key.Number);
             }
 
             var localSpecials = local.Where(e => e.Season == 0).ToList();
+            var unmatchedSpecials = 0;
             foreach (var special in unnumberedExpected)
             {
                 var number = IsSpecial(special) ? 0 : special.Season;
                 var season = Season(number);
                 var available = number == 0 && localSpecials.Any(l => SameSpecial(special, l));
                 var air = GetAirState(special, now);
-                if (air == AirState.Aired && !available) { season.Aired++; season.Unverified++; }
+                Track(number, air, available, null);
+                if (air == AirState.Aired && !available) { season.Aired++; season.Unverified++; unmatchedSpecials++; }
                 else Count(season, air, available, null);
             }
 
+            var unverified = new Dictionary<int, List<int>>();
             foreach (var season in seasons.Values)
             {
                 if (season.Missing == 0) continue;
@@ -83,6 +96,7 @@ namespace EpisodeCompass.Core
                 if (reason == null) continue;
                 season.Unverified += season.Missing;
                 season.Missing = 0;
+                unverified[season.Number] = season.MissingEpisodes.ToList();
                 season.MissingEpisodes.Clear();
                 season.Note = reason;
             }
@@ -101,9 +115,8 @@ namespace EpisodeCompass.Core
             // An undated season after everything a continuing series has released is only announced, not a gap.
             if (expected.Status == AiringStatus.Continuing && seasons.Values.Any(s => s.Number > 0 && s.Available > 0))
             {
-                var latestStarted = seasons.Values.Where(s => s.Aired > 0 || s.Available > 0).Max(s => s.Number);
                 foreach (var season in seasons.Values)
-                    if (season.Number > latestStarted && season.UnknownDate > 0)
+                    if (season.Number > latestAired && season.UnknownDate > 0)
                         season.State = CompletionState.NotAired;
             }
 
@@ -114,30 +127,60 @@ namespace EpisodeCompass.Core
             result.Unverified = result.Seasons.Sum(s => s.Unverified);
             result.State = SeriesState(result, wanted.Count, extras.Count);
             if (wanted.Count == 0) result.Message = "The source lists no episodes.";
-            else if (result.Seasons.Any(s => s.Unverified > 0))
-                result.Message = "Some episodes could not be verified.";
-            else if (result.State == CompletionState.Unknown)
-                result.Message = result.UnknownDate > 0
-                    ? "Some episodes have no air date, so it cannot be told whether they are missing."
-                    : "No episode has aired yet and none is scheduled.";
+            else if (result.Unverified > 0 || result.State == CompletionState.Unknown)
+                result.Message = Reasons(result, expected.Source, unverified, undated, unmatchedSpecials);
+        }
+
+        // Names each season and episode that keeps a series from being confirmed.
+        private static string Reasons(SeriesResult result, string source, Dictionary<int, List<int>> unverified,
+            Dictionary<int, List<int?>> undated, int unmatchedSpecials)
+        {
+            var reasons = new List<string>();
+            foreach (var season in result.Seasons)
+            {
+                var name = season.Number == 0 ? "Specials" : "Season " + season.Number;
+                if (unverified.TryGetValue(season.Number, out var gaps))
+                    reasons.Add(Label(name, gaps) + " not confirmed missing. " + season.Note);
+                if (season.Number == 0 && unmatchedSpecials > 0)
+                    reasons.Add("Specials: " + unmatchedSpecials +
+                        " aired without an episode number and not matched by title.");
+                if (season.State == CompletionState.NotAired || !undated.TryGetValue(season.Number, out var list))
+                    continue;
+                var numbers = list.Where(n => n.HasValue).Select(n => n.Value).ToList();
+                var label = numbers.Count == list.Count ? Label(name, numbers) : name + ": " + list.Count + " episode(s)";
+                reasons.Add(label + (list.Count == 1 ? " has" : " have") + " no air date in " + (source ?? "the source") +
+                    " and " + (list.Count == 1 ? "is" : "are") + " not in Emby.");
+            }
+            if (reasons.Count > 0) return string.Join(" ", reasons);
+            return result.Seasons.Sum(s => s.Aired) == 0
+                ? "No episode has aired yet and none is scheduled."
+                : "Some episodes could not be verified.";
+        }
+
+        // "Season 1 E2, E11-E34"
+        private static string Label(string season, IEnumerable<int> numbers)
+        {
+            var ranges = new List<(int First, int Last)>();
+            foreach (var n in numbers.OrderBy(n => n))
+                if (ranges.Count > 0 && n == ranges[ranges.Count - 1].Last + 1)
+                    ranges[ranges.Count - 1] = (ranges[ranges.Count - 1].First, n);
+                else ranges.Add((n, n));
+            return season + " " + string.Join(", ",
+                ranges.Select(r => r.First == r.Last ? "E" + r.First : "E" + r.First + "-E" + r.Last));
         }
 
         private static bool IsSpecial(ExpectedEpisode episode) => episode.IsSpecial || episode.Season == 0;
 
         private static void Count(SeasonResult season, AirState air, bool available, int? number)
         {
-            if (air == AirState.Aired)
+            // A file in the library means the episode is out, whatever the source says about its date.
+            if (available) { season.Aired++; season.Available++; }
+            else if (air == AirState.Aired)
             {
                 season.Aired++;
-                if (available) season.Available++;
-                else
-                {
-                    season.Missing++;
-                    if (number.HasValue) season.MissingEpisodes.Add(number.Value);
-                }
+                season.Missing++;
+                if (number.HasValue) season.MissingEpisodes.Add(number.Value);
             }
-            // An available episode is never counted as upcoming or undated: the file exists.
-            else if (available) season.Available++;
             else if (air == AirState.Upcoming) season.Upcoming++;
             else season.UnknownDate++;
         }

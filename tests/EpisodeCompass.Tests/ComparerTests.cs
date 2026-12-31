@@ -78,6 +78,22 @@ public class ComparerTests
     }
 
     [Fact]
+    public void FilesWithoutAirDatesCountAsAired()
+    {
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, null), Ep(1, 2, null) }, new[] { Local(1, 1), Local(1, 2) });
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Null(result.Message);
+    }
+
+    [Fact]
+    public void ReasonNamesTheSeasonAndEpisodes()
+    {
+        var result = Compare(AiringStatus.Ended,
+            new[] { Ep(1, 1), Ep(1, 2, null), Ep(1, 3, null), Ep(1, 5, null) }, new[] { Local(1, 1) });
+        Assert.Equal("Season 1 E2-E3, E5 have no air date in the source and are not in Emby.", result.Message);
+    }
+
+    [Fact]
     public void DateOnlyEpisodeIsNotMissingUntilTheDayHasPassed()
     {
         var today = new ExpectedEpisode { Season = 1, Number = 1, AirDate = Now.UtcDateTime.Date };

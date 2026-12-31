@@ -82,7 +82,8 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 - Only episodes Emby has in its library count. Run an Emby library scan after adding files.
 - Multi-episode files (for example `S01E02-E03`) count for every episode they cover.
 - When Emby and the source appear to number a season differently, the gap is reported as unverified, not missing.
-  Episodes without an air date are reported as unknown, except in a later season of a continuing series that has not
+  An episode you have a file for counts as aired. Episodes you do not have that lack an air date are reported as
+  unknown, except in a later season of a continuing series that has not
   started yet: with earlier episodes in your library, that season shows as not aired and needs no attention.
 - A failed refresh keeps the previous result and shows the error. Badges based on results that failed or are more than
   seven days old are marked stale. Unknown status never gets a badge.
