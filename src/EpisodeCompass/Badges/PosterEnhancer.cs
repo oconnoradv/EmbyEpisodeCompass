@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using EpisodeCompass.Core;
+using EpisodeCompass.Server;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Drawing;
+using MediaBrowser.Model.Entities;
+
+namespace EpisodeCompass.Badges
+{
+    public sealed class BadgeSpec
+    {
+        private static readonly TimeSpan StaleAfter = TimeSpan.FromDays(7);
+
+        public int Missing { get; set; }
+        public int Upcoming { get; set; }
+        public bool Stale { get; set; }
+
+        public bool IsEmpty => Missing == 0 && Upcoming == 0;
+        // Bump the prefix when the badge layout changes so Emby re-renders cached posters.
+        public string CacheKey => "ec2|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0);
+
+        /// <summary>Returns null when there is nothing to show; unknown status never gets a badge.</summary>
+        public static BadgeSpec For(SeriesResult result, int? season, Settings settings, DateTimeOffset now)
+        {
+            if (result == null) return null;
+            var missing = result.Missing;
+            var upcoming = result.Upcoming;
+            if (season.HasValue)
+            {
+                var match = result.Seasons.FirstOrDefault(s => s.Number == season.Value);
+                if (match == null) return null;
+                missing = match.Missing;
+                upcoming = match.Upcoming;
+            }
+            var spec = new BadgeSpec
+            {
+                Missing = settings.ShowMissingBadges ? missing : 0,
+                Upcoming = settings.ShowUpcomingBadges ? upcoming : 0,
+                Stale = result.Error != null || !result.LastSuccess.HasValue || now - result.LastSuccess.Value > StaleAfter
+            };
+            return spec.IsEmpty ? null : spec;
+        }
+    }
+
+    /// <summary>Adds badges to a cached copy of series and season posters. Original artwork is never modified.</summary>
+    public class PosterEnhancer : IImageEnhancer
+    {
+        public MetadataProviderPriority Priority => MetadataProviderPriority.Last;
+
+        public bool Supports(BaseItem item, ImageType imageType) =>
+            imageType == ImageType.Primary && SpecFor(item) != null;
+
+        public string GetConfigurationCacheKey(BaseItem item, ImageType imageType) => SpecFor(item)?.CacheKey ?? "";
+
+        public ImageSize GetEnhancedImageSize(BaseItem item, ImageType imageType, int imageIndex, ImageSize originalImageSize) =>
+            originalImageSize;
+
+        public EnhancedImageInfo GetEnhancedImageInfo(BaseItem item, string inputFile, ImageType imageType, int imageIndex) =>
+            new EnhancedImageInfo { RequiresTransparency = false };
+
+        public Task EnhanceImageAsync(BaseItem item, string inputFile, string outputFile, ImageType imageType, int imageIndex)
+        {
+            var spec = SpecFor(item);
+            if (spec == null) File.Copy(inputFile, outputFile, true);
+            else BadgeRenderer.Render(inputFile, outputFile, spec);
+            return Task.CompletedTask;
+        }
+
+        private static BadgeSpec SpecFor(BaseItem item)
+        {
+            var plugin = Plugin.Instance;
+            if (plugin == null) return null;
+            try
+            {
+                if (item is Series)
+                    return BadgeSpec.For(plugin.Results.Find(EmbyLibrary.Id(item)), null, plugin.Settings.Read(), DateTimeOffset.UtcNow);
+                if (item is Season season && season.IndexNumber.HasValue)
+                    return BadgeSpec.For(plugin.Results.Find(season.SeriesId.ToString()), season.IndexNumber,
+                        plugin.Settings.Read(), DateTimeOffset.UtcNow);
+                return null;
+            }
+            catch (InvalidDataException) { return null; }
+        }
+    }
+}

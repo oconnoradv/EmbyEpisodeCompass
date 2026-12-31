@@ -1,0 +1,205 @@
+<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/EpisodeCompassJs" data-title="EpisodeCompass">
+    <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
+        <style>
+            .ecCard { border: 1px solid rgba(128,128,128,.35); border-radius: .4em; padding: .8em 1em; margin-bottom: .6em; }
+            .ecRow { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+            .ecName { font-weight: 600; flex: 1 1 14em; }
+            .ecPill { border-radius: 1em; padding: .1em .7em; font-size: .9em; border: 1px solid rgba(128,128,128,.5); white-space: nowrap; }
+            .ecMissing { background: #c62828; border-color: #c62828; color: #fff; font-weight: 600; }
+            .ecUpcoming { background: #1565c0; border-color: #1565c0; color: #fff; }
+            .ecComplete { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+            .ecWarn { background: #ffd54f; border-color: #ffd54f; color: #000; }
+            .ecNote { opacity: .75; font-size: .9em; margin-top: .3em; overflow-wrap: anywhere; }
+            .ecSeasons { margin-top: .5em; }
+            .ecSeason { display: flex; flex-wrap: wrap; gap: .5em; padding: .25em 0; }
+            .ecSeason > span:first-child { min-width: 7em; }
+            .ecProgress { width: 100%; margin-top: .5em; }
+            .ecSection { border: 2px solid #80808060; border-radius: .7em; padding: .8em; margin-bottom: 1.5em; }
+            .ecSectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em 1em; margin-bottom: .6em; }
+            .ecTitle { margin: 0; font-size: 1.15em; font-weight: bold; }
+            .ecActions { display: flex; flex-wrap: wrap; gap: .5em; margin: .8em 0; }
+            .ecActions button { margin: 0; }
+            .ecStatus { background: #80808018; border-radius: .4em; padding: .6em .8em; margin-bottom: .6em; overflow-wrap: anywhere; }
+            .ecFilters { display: flex; flex-wrap: wrap; gap: .8em; margin: 0 0 1em; }
+            .ecField { display: flex; flex-direction: column; gap: .25em; flex: 1 1 14em; min-width: 0; font-size: .9em; }
+            .ecField select, .ecField input { box-sizing: border-box; width: 100%; font: inherit; color: inherit; background: #80808018; border: 1px solid #80808060; border-radius: .4em; padding: .5em; }
+            .ecField option { color: initial; }
+            .ecAttribution { margin-top: .8em; }
+            /* Emby's app bar is transparent, so an opaque strip behind it keeps scrolled content from showing through.
+               The view gets its own stacking layer so the strip stays below the app bar (z-index 1). */
+            [data-controller="__plugin/EpisodeCompassJs"] { z-index: 0; }
+            .ecBar, .ecPinned { z-index: 3; background: hsl(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%)); }
+            .ecBar { position: sticky; top: 0; flex: none; height: var(--ec-pin-top, 0px); margin: calc(-1 * var(--ec-pin-top, 0px)) -.5em 0; }
+            .ecPinned { position: relative; margin: 0 -.5em 1em; padding: 0 .5em .4em; }
+            .ecPinned[data-pinned="true"] { position: sticky; top: var(--ec-pin-top, 0px); }
+            .ecHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1em; width: 100%; }
+            .ecLockRow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6em; margin-top: .4em; }
+            .ecLockToggle { position: relative; display: inline-flex; align-items: center; gap: .65em; min-height: 2.75rem; cursor: pointer; font-weight: 600; }
+            .ecLockToggle input { position: absolute; opacity: 0; }
+            .ecLockTrack { display: flex; align-items: center; box-sizing: border-box; width: 2.5em; height: 1.4em; flex: none; padding: 0 .15em; border: 2px solid currentColor; border-radius: 1em; }
+            .ecLockTrack::before { content: ""; width: .85em; height: .85em; border-radius: 50%; background: currentColor; }
+            .ecLockToggle input:checked + .ecLockTrack { justify-content: flex-end; }
+            .ecLockToggle input:focus-visible + .ecLockTrack { outline: 2px solid currentColor; outline-offset: 3px; }
+            .ecLockToggle input:disabled + .ecLockTrack { opacity: .6; }
+            .ecLockState[data-lock-state="locked"] { color: #2e8b47; }
+            .ecLockState[data-lock-state="unlocked"] { color: #d0444c; }
+            .ecLockHelp { position: relative; }
+            .ecLockHelp summary { cursor: pointer; list-style: none; }
+            .ecLockHelp summary::-webkit-details-marker { display: none; }
+            .ecLockHelp p { position: absolute; z-index: 4; right: 0; width: min(19rem, calc(100vw - 3rem)); box-sizing: border-box; margin: .4em 0 0; padding: .7em; border: 1px solid currentColor; border-radius: .4em; font-weight: normal; font-size: .9em; background: hsl(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%)); }
+            .ecLockNote { margin: 0; text-align: right; font-size: .9em; }
+            .ecFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+            @media (forced-colors: active) { .ecLockTrack::before { forced-color-adjust: none; } }
+            .ecBrand { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; min-width: 0; max-width: 100%; }
+            .ecBrand h2 { margin: 0; }
+            .ecBrand p { margin: .25em 0 0; }
+            .ecVersion { display: flex; flex-direction: column; align-items: flex-end; gap: .25em; margin-left: auto; font-size: .9em; }
+            .ecVersion a { color: inherit; text-decoration: underline; }
+            .ecLogo { width: 72px; height: 72px; flex: none; }
+            .ecNeedle { transform-origin: 36px 36px; animation: ecSweep 7s ease-in-out infinite; }
+            .ecFound { animation: ecPulse 7s ease-in-out infinite; }
+            @keyframes ecSweep { 0% { transform: rotate(-135deg); } 30% { transform: rotate(150deg); } 45% { transform: rotate(5deg); } 55% { transform: rotate(70deg); } 65%, 92% { transform: rotate(44deg); } 100% { transform: rotate(225deg); } }
+            @keyframes ecPulse { 0%, 60% { opacity: .45; } 70%, 90% { opacity: 1; } 100% { opacity: .45; } }
+            @media (prefers-reduced-motion: reduce) { .ecNeedle, .ecFound { animation: none; } .ecNeedle { transform: rotate(44deg); } }
+            .ecPanel { border: 2px solid #80808060; border-radius: .7em; padding: .8em; margin-bottom: 1.5em; }
+            .ecPanel[data-level="success"] { border-color: #52a65b; }
+            .ecPanel[data-level="warning"] { border-color: #e8892c; }
+            .ecPanel[data-level="error"] { border-color: #d85b5b; }
+            .ecPanel > summary { cursor: pointer; font-weight: bold; }
+            .ecPanelState { display: block; font-weight: normal; font-size: .9em; margin-top: .25em; white-space: pre-wrap; overflow-wrap: anywhere; }
+            .ecPanel form { margin: 1em 0 0; }
+            .ecNew, .ecInvalid { border-inline-start: 3px solid #e8892c; padding-inline-start: .6em; }
+            .ecInvalid { border-inline-start-color: #d85b5b; }
+            .ecActivity { display: inline-flex; align-items: center; gap: .4em; margin-inline-start: .65em; padding: .15em .45em; border-radius: .3em; color: #302100; background-color: #fff0c2; animation: ecActivityPulse 1.5s ease-in-out infinite; font-size: .8em; font-weight: normal; }
+            .ecActivity[hidden] { display: none; }
+            .ecActivity::before { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: currentColor; }
+            @keyframes ecActivityPulse { 50% { background-color: #ffcb71; } }
+            @media (prefers-reduced-motion: reduce) { .ecActivity { animation: none; } }
+        </style>
+
+        <div class="ecBar" aria-hidden="true"></div>
+        <header class="ecHeader">
+            <div class="ecBrand">
+                <svg class="ecLogo" viewBox="0 0 72 72" role="img" aria-label="Compass finding a missing episode">
+                    <circle cx="36" cy="36" r="33.5" fill="none" stroke="#32bba6" stroke-width="3" />
+                    <g fill="#32bba6">
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(15 36 36)" />
+                        <rect class="ecFound" x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(45 36 36)" fill="#fbae35" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(75 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(105 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(135 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(165 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(195 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(225 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(255 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(285 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(315 36 36)" />
+                        <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(345 36 36)" />
+                    </g>
+                    <g class="ecNeedle">
+                        <path d="M36 16 41 36H31z" fill="#fbae35" />
+                        <path d="M36 56 41 36H31z" fill="#32bba6" />
+                        <path d="M30.5 36a5.5 5.5 0 0 1 11 0z" fill="#fbae35" />
+                        <path d="M30.5 36a5.5 5.5 0 0 0 11 0z" fill="#32bba6" />
+                    </g>
+                </svg>
+                <div>
+                    <h2>EpisodeCompass</h2>
+                    <p>Independent Emby plugin</p>
+                </div>
+            </div>
+            <div class="ecVersion">
+                <span id="ecVersion"></span>
+                <a href="https://github.com/oconnoradv/EmbyEpisodeCompass" target="_blank" rel="noopener noreferrer" aria-label="About EpisodeCompass on GitHub (opens in a new tab)">About</a>
+            </div>
+        </header>
+        <div class="ecPinned" id="ecPinned">
+        <div class="ecLockRow">
+            <label class="ecLockToggle">
+                <span>Settings</span>
+                <input type="checkbox" role="switch" id="ecLock" aria-label="Lock settings" aria-describedby="ecLockNote" checked disabled />
+                <span class="ecLockTrack" aria-hidden="true"></span>
+                <span class="ecLockState" id="ecLockState" aria-hidden="true">Checking</span>
+            </label>
+            <details class="ecLockHelp">
+                <summary aria-label="About the settings lock">ⓘ</summary>
+                <p>Unlock to change settings. Until they are first saved, settings open unlocked. After that they lock when this page opens and after saving. They cannot be changed while a scan is running. Scans can be started while locked.</p>
+            </details>
+        </div>
+        <p class="ecLockNote" id="ecLockNote" role="status" aria-live="polite" hidden></p>
+        </div>
+
+        <details class="ecPanel" id="ecPanel" open>
+        <summary>Settings<span class="ecPanelState" id="ecPanelState" role="status" aria-live="polite"></span></summary>
+        <form id="ecSettings">
+            <fieldset class="ecFields" id="ecFields" disabled>
+            <div class="inputContainer" data-since="1">
+                <input is="emby-input" type="url" id="ecSonarrUrl" label="Sonarr URL (optional)" autocomplete="off" />
+                <div class="fieldDescription">Optional. TVmaze is used by default. To use Sonarr, enter the address you open it with, for example <code>http://sonarr.example:8989</code>. Shows that are not in Sonarr still use TVmaze.</div>
+            </div>
+            <div class="inputContainer" data-since="1">
+                <input is="emby-input" type="password" id="ecSonarrKey" label="Sonarr API key" autocomplete="new-password" />
+                <div class="fieldDescription" id="ecKeyNote"></div>
+            </div>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" type="checkbox" id="ecClearKey" />
+                <span>Remove the saved API key</span>
+            </label>
+            <label class="checkboxContainer" data-since="1">
+                <input is="emby-checkbox" type="checkbox" id="ecSpecials" />
+                <span>Include specials (season 0)</span>
+            </label>
+            <label class="checkboxContainer" data-since="1">
+                <input is="emby-checkbox" type="checkbox" id="ecMissingBadges" />
+                <span>Show missing-episode badges on series and season posters</span>
+            </label>
+            <label class="checkboxContainer" data-since="1">
+                <input is="emby-checkbox" type="checkbox" id="ecUpcomingBadges" />
+                <span>Show upcoming-episode badges on series and season posters</span>
+            </label>
+            <div id="ecSettingsState" role="status" aria-live="polite" class="ecNote"></div>
+            <div class="ecRow">
+                <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
+                <button is="emby-button" type="button" class="raised" id="ecTest"><span>Test Sonarr connection</span></button>
+            </div>
+            </fieldset>
+        </form>
+        </details>
+
+        <details class="ecSection ecPanel" id="ecScanPanel" open>
+            <summary>Scan <span class="ecActivity" id="ecScanBadge" hidden>Scanning</span><span class="ecPanelState" id="ecScanSummary" role="status" aria-live="polite">Loading...</span></summary>
+            <div class="ecActions">
+                <button is="emby-button" type="button" class="raised button-submit" id="ecScanAll"><span>Scan all series now</span></button>
+                <button is="emby-button" type="button" class="raised hide" id="ecCancel"><span>Cancel scan</span></button>
+            </div>
+            <div class="ecStatus">
+                <div id="ecScanState" role="status" aria-live="polite">Loading...</div>
+                <progress class="ecProgress hide" id="ecProgress" max="100" value="0" aria-label="Scan progress"></progress>
+                <div id="ecFailures" class="ecNote"></div>
+            </div>
+            <div class="ecNote">A scheduled task, <em>Scan TV series availability</em>, also runs daily; change its schedule under Scheduled Tasks.</div>
+        </details>
+
+        <section class="ecSection" aria-labelledby="ecSeriesTitle">
+            <div class="ecSectionHead">
+                <h2 class="ecTitle" id="ecSeriesTitle">Series</h2>
+                <span id="ecSummary" class="ecNote"></span>
+            </div>
+            <div class="ecFilters">
+                <label class="ecField"><span>Show</span>
+                    <select id="ecFilter">
+                        <option value="missing" selected>Incomplete (missing aired episodes)</option>
+                        <option value="upcoming">Upcoming episodes</option>
+                        <option value="unknown">Unknown or stale</option>
+                        <option value="complete">Complete</option>
+                        <option value="all">All series</option>
+                    </select>
+                </label>
+                <label class="ecField"><span>Find</span><input type="search" id="ecSearch" placeholder="Series name" /></label>
+            </div>
+            <div id="ecSeries"></div>
+            <button is="emby-button" type="button" class="raised hide" id="ecMore"><span>Show more</span></button>
+            <div class="ecNote ecAttribution">Episode data from <a is="emby-linkbutton" class="button-link" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> is licensed under <a is="emby-linkbutton" class="button-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</div>
+        </section>
+    </div>
+</div>

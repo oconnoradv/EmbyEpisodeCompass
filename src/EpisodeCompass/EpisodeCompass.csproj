@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.1.0</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Every dependency below is supplied by Emby Server at runtime; only EpisodeCompass.dll is deployed. -->
+    <PackageReference Include="mediabrowser.server.core" Version="4.9.1.90" ExcludeAssets="runtime" />
+    <PackageReference Include="SkiaSharp" Version="2.88.9" ExcludeAssets="runtime" />
+    <PackageReference Include="System.Memory" Version="4.6.3" ExcludeAssets="runtime" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" ExcludeAssets="runtime" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EpisodeCompass.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration\configPage.html" />
+    <EmbeddedResource Include="Configuration\configPage.js" />
+    <EmbeddedResource Include="Resources\thumb.gif" />
+    <EmbeddedResource Include="Resources\menuicon.svg" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using EpisodeCompass.Core;
+
+namespace EpisodeCompass.Server
+{
+    public sealed class Settings
+    {
+        public string SonarrUrl { get; set; } = "";
+        public string SonarrApiKey { get; set; } = "";
+        public bool IncludeSpecials { get; set; }
+        public bool ShowMissingBadges { get; set; } = true;
+        public bool ShowUpcomingBadges { get; set; } = true;
+        /// <summary>
+        /// Raise this when a setting is added, and mark its field with the same data-since value,
+        /// so administrators are prompted to review it.
+        /// </summary>
+        public const int CurrentRevision = 1;
+
+        /// <summary>The settings revision an administrator last saved; 0 if never saved.</summary>
+        public int ReviewedRevision { get; set; }
+
+        public bool UsesSonarr => !string.IsNullOrWhiteSpace(SonarrUrl);
+    }
+
+    internal static class JsonFile
+    {
+        private static readonly JsonSerializerOptions Options = new JsonSerializerOptions
+        {
+            Converters = { new JsonStringEnumConverter() }
+        };
+
+        public static T Read<T>(string path) where T : class, new()
+        {
+            if (!File.Exists(path)) return new T();
+            try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) ?? new T(); }
+            catch (JsonException) { return null; }
+        }
+
+        public static void Write<T>(string path, T value)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var temporary = path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(value, Options));
+            if (File.Exists(path)) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+        }
+    }
+
+    /// <summary>Settings live outside Emby's plugin configuration so the API key is never sent to a browser.</summary>
+    public sealed class SettingsStore
+    {
+        private readonly string path;
+        private readonly object sync = new object();
+
+        public SettingsStore(string path) { this.path = path; }
+
+        private Settings cached;
+
+        /// <summary>Treat the returned instance as read-only; use <see cref="Write"/> with a new one to change settings.</summary>
+        public Settings Read()
+        {
+            lock (sync)
+                return cached ?? (cached = JsonFile.Read<Settings>(path) ??
+                    throw new InvalidDataException("The EpisodeCompass settings file is unreadable. Save the settings again."));
+        }
+
+        public void Write(Settings settings)
+        {
+            lock (sync)
+            {
+                JsonFile.Write(path, settings);
+                cached = settings;
+            }
+        }
+    }
+
+    /// <summary>Cached scan results, keyed by the primary Emby series item ID.</summary>
+    public sealed class ResultStore
+    {
+        private sealed class Document
+        {
+            public DateTimeOffset? LastFullScan { get; set; }
+            public List<SeriesResult> Series { get; set; } = new List<SeriesResult>();
+        }
+
+        private readonly string path;
+        private readonly object sync = new object();
+        private Dictionary<string, SeriesResult> byId;
+        private Dictionary<string, SeriesResult> byItem;
+        private DateTimeOffset? lastFullScan;
+
+        public ResultStore(string path) { this.path = path; }
+
+        /// <summary>When a scan of all series last completed; kept across restarts.</summary>
+        public DateTimeOffset? LastFullScan
+        {
+            get { lock (sync) { Load(); return lastFullScan; } }
+            set { lock (sync) { Load(); lastFullScan = value; } }
+        }
+
+        public IReadOnlyList<SeriesResult> All()
+        {
+            lock (sync) return Load().Values.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>Finds the result covering an Emby series item, including other library copies of the series.</summary>
+        public SeriesResult Find(string itemId)
+        {
+            lock (sync)
+            {
+                Load();
+                return itemId != null && byItem.TryGetValue(itemId, out var result) ? result : null;
+            }
+        }
+
+        public void Put(SeriesResult result)
+        {
+            lock (sync)
+            {
+                var all = Load();
+                foreach (var stale in result.ItemIds.Where(all.ContainsKey).Where(i => i != result.ItemId).ToList())
+                    all.Remove(stale);
+                all[result.ItemId] = result;
+                Index();
+            }
+        }
+
+        public void RetainOnly(IEnumerable<string> ids)
+        {
+            var keep = new HashSet<string>(ids);
+            lock (sync)
+            {
+                var all = Load();
+                foreach (var id in all.Keys.Where(k => !keep.Contains(k)).ToList()) all.Remove(id);
+                Index();
+            }
+        }
+
+        public void Save()
+        {
+            lock (sync)
+            {
+                var all = Load();
+                JsonFile.Write(path, new Document { LastFullScan = lastFullScan, Series = all.Values.ToList() });
+            }
+        }
+
+        private Dictionary<string, SeriesResult> Load()
+        {
+            if (byId != null) return byId;
+            // Results are a rebuildable cache, so an unreadable file is simply discarded.
+            var document = JsonFile.Read<Document>(path) ?? new Document();
+            lastFullScan = document.LastFullScan;
+            byId = document.Series.Where(s => s.ItemId != null).GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Last());
+            Index();
+            return byId;
+        }
+
+        private void Index()
+        {
+            byItem = new Dictionary<string, SeriesResult>();
+            foreach (var result in byId.Values)
+                foreach (var item in result.ItemIds.Concat(new[] { result.ItemId }))
+                    byItem[item] = result;
+        }
+    }
+}

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
+ <circle cx="36" cy="36" r="33.5" fill="none" stroke="#32bba6" stroke-width="3"/>
+ <g fill="#32bba6">
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(15 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(45 36 36)" fill="#fbae35"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(75 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(105 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(135 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(165 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(195 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(225 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(255 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(285 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(315 36 36)"/>
+  <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(345 36 36)"/>
+ </g>
+ <g transform="rotate(44 36 36)">
+  <path d="M36 16 41 36H31z" fill="#fbae35"/>
+  <path d="M36 56 41 36H31z" fill="#32bba6"/>
+  <path d="M30.5 36a5.5 5.5 0 0 1 11 0z" fill="#fbae35"/>
+  <path d="M30.5 36a5.5 5.5 0 0 0 11 0z" fill="#32bba6"/>
+ </g>
+</svg>

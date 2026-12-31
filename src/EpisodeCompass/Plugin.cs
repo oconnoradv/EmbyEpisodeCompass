@@ -1,0 +1,76 @@
+using System;
+using System.IO;
+using EpisodeCompass.Providers;
+using EpisodeCompass.Server;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Drawing;
+using MediaBrowser.Model.Logging;
+using MediaBrowser.Model.Plugins;
+using System.Collections.Generic;
+
+namespace EpisodeCompass
+{
+    public sealed class Plugin : BasePlugin, IHasWebPages, IHasThumbImage, IDisposable
+    {
+        public Plugin(IApplicationPaths paths, ILibraryManager libraryManager, ILogManager logManager)
+        {
+            var folder = Path.Combine(paths.PluginConfigurationsPath, "EpisodeCompass");
+            Logger = logManager.GetLogger(Name);
+            Settings = new SettingsStore(Path.Combine(folder, "settings.json"));
+            Results = new ResultStore(Path.Combine(folder, "results.json"));
+            Library = new EmbyLibrary(libraryManager);
+            Scans = new ScanService(Library, Settings, Results, new TvMazeClient(),
+                s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey), () => DateTimeOffset.UtcNow,
+                message => Logger.Warn(message));
+            Instance = this;
+        }
+
+        public static Plugin Instance { get; private set; }
+
+        public override Guid Id => new Guid("6f0b9a4e-3c5a-4a36-9a87-2d7c1e5f8b21");
+        public override string Name => "EpisodeCompass";
+        public override string Description => "Shows which aired TV episodes are missing from your library and what is coming next.";
+
+        internal ILogger Logger { get; }
+        internal SettingsStore Settings { get; }
+        internal SettingsLock SettingsLock { get; } = new SettingsLock();
+        internal ResultStore Results { get; }
+        internal ILocalLibrary Library { get; }
+        internal ScanService Scans { get; }
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Gif;
+
+        public Stream GetThumbImage() => GetType().Assembly.GetManifestResourceStream("EpisodeCompass.Resources.thumb.gif");
+
+        public IEnumerable<PluginPageInfo> GetPages()
+        {
+            return new[]
+            {
+                new PluginPageInfo
+                {
+                    Name = "EpisodeCompass",
+                    DisplayName = "EpisodeCompass",
+                    EmbeddedResourcePath = "EpisodeCompass.Configuration.configPage.html",
+                    IsMainConfigPage = true,
+                    EnableInMainMenu = true,
+                    MenuIcon = ReadMenuIcon()
+                },
+                new PluginPageInfo
+                {
+                    Name = "EpisodeCompassJs",
+                    EmbeddedResourcePath = "EpisodeCompass.Configuration.configPage.js"
+                }
+            };
+        }
+
+        public void Dispose() => Scans.Dispose();
+
+        private string ReadMenuIcon()
+        {
+            using (var reader = new StreamReader(GetType().Assembly.GetManifestResourceStream("EpisodeCompass.Resources.menuicon.svg")))
+                return reader.ReadToEnd().Trim().Replace("<svg ", "<svg width=\"1em\" height=\"1em\" aria-hidden=\"true\" ");
+        }
+    }
+}

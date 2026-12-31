@@ -1,0 +1,493 @@
+define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'emby-scroller', 'emby-linkbutton'], function (BaseView, loading) {
+    'use strict';
+
+    var stateLabels = {
+        Unknown: 'Unknown',
+        Missing: 'Missing episodes',
+        UpToDate: 'Up to date',
+        Complete: 'Complete',
+        NotAired: 'Not yet aired'
+    };
+    var airingLabels = { Continuing: 'Ongoing', Ended: 'Ended', Upcoming: 'Upcoming series', Unknown: 'Airing status unknown' };
+
+    function url(path) {
+        return ApiClient.getUrl('EpisodeCompass/' + path);
+    }
+
+    function call(type, path, body) {
+        var request = { type: type, url: url(path), dataType: 'json' };
+        if (body) {
+            request.data = JSON.stringify(body);
+            request.contentType = 'application/json';
+        }
+        return ApiClient.ajax(request);
+    }
+
+    function element(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    function when(value) {
+        if (!value) return 'never';
+        var date = new Date(value);
+        return isNaN(date.getTime()) ? 'unknown' : date.toLocaleString();
+    }
+
+    var pageSize = 50;
+    var emptyMessages = {
+        missing: 'No scanned series are missing aired episodes. Use Show to see other series.',
+        upcoming: 'No series have upcoming episodes.',
+        unknown: 'No series are unknown or stale.',
+        complete: 'No series are complete.',
+        all: 'No series have been scanned yet.'
+    };
+
+    function isUncertain(series) {
+        return series.State === 'Unknown' || series.Unverified > 0 || isStale(series);
+    }
+
+    function isStale(series) {
+        return !!series.Error || (!!series.LastSuccess && Date.now() - new Date(series.LastSuccess).getTime() > 7 * 86400000);
+    }
+
+    function pills(container, item, state) {
+        if (item.Missing > 0) container.appendChild(element('span', 'ecPill ecMissing', '\u26A0 ' + item.Missing + ' missing aired'));
+        else container.appendChild(element('span', 'ecPill' + (state === 'Complete' ? ' ecComplete' : ''), stateLabels[state] || state));
+        if (item.Upcoming > 0) container.appendChild(element('span', 'ecPill ecUpcoming', item.Upcoming + ' upcoming'));
+        if (item.Unverified > 0) container.appendChild(element('span', 'ecPill ecWarn', item.Unverified + ' unverified'));
+        if (item.UnknownDate > 0) container.appendChild(element('span', 'ecPill', item.UnknownDate + ' without air date'));
+    }
+
+    function seasonRow(season) {
+        var row = element('div', 'ecSeason');
+        row.appendChild(element('span', '', season.Number === 0 ? 'Specials' : 'Season ' + season.Number));
+        pills(row, season, season.State);
+        row.appendChild(element('span', 'ecNote', season.Available + ' available'));
+        if (season.MissingEpisodes && season.MissingEpisodes.length)
+            row.appendChild(element('span', 'ecNote', 'Missing: ' + season.MissingEpisodes.map(function (n) { return 'E' + n; }).join(', ')));
+        if (season.Note) row.appendChild(element('span', 'ecNote', season.Note));
+        return row;
+    }
+
+    function seriesCard(view, series, open) {
+        var card = element('div', 'ecCard');
+        var row = element('div', 'ecRow');
+        row.appendChild(element('span', 'ecName', series.Name));
+        pills(row, series, series.State);
+        if (isStale(series)) row.appendChild(element('span', 'ecPill ecWarn', 'Stale'));
+        var button = element('button', 'raised emby-button', 'Scan');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Scan ' + series.Name);
+        button.addEventListener('click', function () { view.start('Scan/' + encodeURIComponent(series.ItemId)); });
+        row.appendChild(button);
+        card.appendChild(row);
+
+        var details = [];
+        if (series.Source) details.push(airingLabels[series.Airing] || series.Airing, 'Source: ' + series.Source);
+        if (series.LastSuccess) details.push('Checked ' + when(series.LastSuccess));
+        var meta = element('div', 'ecNote', details.join(' \u00B7 '));
+        if (series.SourceUrl && /^https:\/\/www\.tvmaze\.com\//.test(series.SourceUrl)) {
+            var link = element('a', 'button-link', ' View on TVmaze');
+            link.href = series.SourceUrl;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            meta.appendChild(link);
+        }
+        card.appendChild(meta);
+        if (series.Message) card.appendChild(element('div', 'ecNote', series.Message));
+        if (series.Error)
+            card.appendChild(element('div', 'ecNote', 'Last refresh failed ' + when(series.LastAttempt) + ': ' + series.Error));
+
+        if (series.Seasons && series.Seasons.length) {
+            var seasons = element('details', 'ecSeasons');
+            seasons.open = open;
+            seasons.dataset.id = series.ItemId;
+            seasons.appendChild(element('summary', '', 'Seasons'));
+            series.Seasons.forEach(function (season) { seasons.appendChild(seasonRow(season)); });
+            card.appendChild(seasons);
+        }
+        return card;
+    }
+
+    function View(view) {
+        BaseView.apply(this, arguments);
+        var self = this;
+        this.data = null;
+        this.lastRender = '';
+        this.limit = pageSize;
+        this.locked = undefined;
+        this.lockChanging = false;
+        this.lockGeneration = 0;
+        this.scanRunning = false;
+
+        view.querySelector('#ecLock').addEventListener('change', function () { self.changeLock(this.checked); });
+
+        function restart() {
+            self.limit = pageSize;
+            self.render(true);
+        }
+
+        view.querySelector('#ecScanAll').addEventListener('click', function () { self.start('Scan'); });
+        view.querySelector('#ecCancel').addEventListener('click', function () {
+            call('POST', 'Cancel').then(function () { self.refresh(); }, function () { self.showError('Cancel failed.'); });
+        });
+        view.querySelector('#ecFilter').addEventListener('change', restart);
+        view.querySelector('#ecSearch').addEventListener('input', restart);
+        view.querySelector('#ecMore').addEventListener('click', function () {
+            self.limit += pageSize;
+            self.render(true);
+        });
+        view.querySelector('#ecSettings').addEventListener('submit', function (e) {
+            e.preventDefault();
+            self.save();
+            return false;
+        });
+        view.querySelector('#ecTest').addEventListener('click', function () { self.test(); });
+    }
+
+    Object.assign(View.prototype, BaseView.prototype);
+
+    View.prototype.onResume = function () {
+        BaseView.prototype.onResume.apply(this, arguments);
+        this.active = true;
+        this.scanLevel = undefined;
+        this.watchPinned();
+        var self = this;
+        this.loadSettings().then(function () { self.refresh(); });
+    };
+
+    View.prototype.onPause = function () {
+        this.active = false;
+        clearTimeout(this.timer);
+        if (this.headerObserver) this.headerObserver.disconnect();
+        if (this.appBarObserver) this.appBarObserver.disconnect();
+        window.removeEventListener('resize', this.pinResize);
+        if (BaseView.prototype.onPause) BaseView.prototype.onPause.apply(this, arguments);
+    };
+
+    View.prototype.showError = function (message) {
+        this.view.querySelector('#ecScanState').textContent = message;
+    };
+
+    View.prototype.loadSettings = function () {
+        var self = this;
+        this.settingsLevel = undefined;
+        // Like the other plugin panels, settings start locked, except until they are first saved.
+        return call('GET', 'Settings').then(function (s) {
+            return self.changeLock(!!s.ReviewedRevision).then(function () {
+                s.Locked = self.locked;
+                self.showSettings(s);
+            });
+        }, function () {
+            self.settings = undefined;
+            self.setPanel('error', 'Settings could not be loaded. Unlock and save them again.');
+            return self.changeLock(true);
+        });
+    };
+
+    // Keeps the lock switch visible below Emby's app bar; the logo header scrolls away.
+    View.prototype.watchPinned = function () {
+        var view = this.view;
+        var pinned = view.querySelector('#ecPinned');
+        var slider = view.querySelector('.scrollSlider');
+        var header = document.querySelector('.skinHeader');
+        if (header && typeof MutationObserver === 'function') {
+            this.appBarObserver = new MutationObserver(function () { self.pinResize(); });
+            this.appBarObserver.observe(header, { attributes: true, attributeFilter: ['class'] });
+        }
+        var self = this;
+        this.pinResize = function () {
+            // Emby slides its app bar away while scrolling down; the lock row then pins to the very top.
+            var hidden = header && header.classList.contains('headroom-hidden');
+            var top = hidden ? 0 : parseFloat(getComputedStyle(slider).paddingTop) || 0;
+            view.style.setProperty('--ec-pin-top', top + 'px');
+            // A lock row that would cover most of a short screen scrolls with the page instead.
+            var height = pinned.getBoundingClientRect().height;
+            pinned.dataset.pinned = String(height > 0 && height <= (document.documentElement.clientHeight - top) * .5);
+        };
+        window.addEventListener('resize', this.pinResize);
+        if (typeof ResizeObserver === 'function') {
+            this.headerObserver = new ResizeObserver(this.pinResize);
+            this.headerObserver.observe(pinned);
+        }
+        this.pinResize();
+    };
+
+    View.prototype.renderLock = function () {
+        var view = this.view;
+        var toggle = view.querySelector('#ecLock');
+        var known = this.locked !== undefined;
+        toggle.checked = this.locked !== false;
+        toggle.disabled = !known || this.lockChanging || this.scanRunning;
+        var state = view.querySelector('#ecLockState');
+        state.textContent = !known || this.lockChanging ? 'Checking' : this.locked ? 'Locked' : 'Unlocked';
+        state.dataset.lockState = !known || this.lockChanging ? '' : this.locked ? 'locked' : 'unlocked';
+        view.querySelector('#ecFields').disabled = this.locked !== false || this.lockChanging;
+        var note = view.querySelector('#ecLockNote');
+        note.textContent = this.scanRunning ? 'Settings cannot be changed while a scan is running.' : '';
+        note.hidden = !this.scanRunning;
+    };
+
+    View.prototype.changeLock = function (locked) {
+        var self = this;
+        this.lockChanging = true;
+        this.lockGeneration++;
+        this.renderLock();
+        return call('POST', 'SettingsLock', { Locked: locked }).then(function (result) {
+            self.locked = result.Locked;
+        }, function () {
+            self.locked = undefined;
+        }).then(function () {
+            self.lockChanging = false;
+            self.renderLock();
+            if (!locked && self.locked === false) self.view.querySelector('#ecPanel').open = true;
+        });
+    };
+
+    View.prototype.setPanel = function (level, text) {
+        var panel = this.view.querySelector('#ecPanel');
+        var attention = level === 'error' || level === 'warning';
+        // Starts collapsed unless something needs attention; later changes never close an open panel.
+        if (this.settingsLevel === undefined) panel.open = attention;
+        else if (attention) panel.open = true;
+        this.settingsLevel = level;
+        panel.dataset.level = level;
+        this.view.querySelector('#ecPanelState').textContent = text;
+    };
+
+    View.prototype.markInvalid = function (ids) {
+        this.view.querySelectorAll('.ecInvalid').forEach(function (node) { node.classList.remove('ecInvalid'); });
+        var view = this.view;
+        ids.forEach(function (id) { view.querySelector(id).closest('.inputContainer').classList.add('ecInvalid'); });
+    };
+
+    // Red: a required setting is missing or Sonarr does not work. Orange: unreviewed settings. Green: neither.
+    View.prototype.checkSettings = function () {
+        var self = this;
+        var s = this.settings;
+        if (!s) return;
+        var check = this.checkGeneration = (this.checkGeneration || 0) + 1;
+        var reviewed = s.ReviewedRevision;
+        this.view.querySelectorAll('[data-since]').forEach(function (node) {
+            node.classList.toggle('ecNew', reviewed > 0 && Number(node.dataset.since) > reviewed);
+        });
+        var source = s.SonarrUrl ? 'Using Sonarr, with TVmaze for series it does not have.' : 'Using TVmaze. Sonarr is optional.';
+        var level = 'success', text = 'Saved. ' + source;
+        if (!reviewed) {
+            level = 'warning';
+            text = 'Not reviewed yet. Check the settings and save. ' + source;
+        } else if (reviewed < s.CurrentRevision) {
+            level = 'warning';
+            text = 'New settings are available. Review the highlighted fields and save.';
+        }
+        this.markInvalid([]);
+        if (!s.SonarrUrl) return this.setPanel(level, text);
+        if (!s.HasSonarrApiKey) {
+            this.markInvalid(['#ecSonarrKey']);
+            return this.setPanel('error', 'A Sonarr API key is required when a Sonarr URL is set.');
+        }
+        if (this.settingsLevel !== 'error') this.setPanel(level === 'success' ? '' : level, 'Checking the Sonarr connection...');
+        var failed = function (message) {
+            if (check !== self.checkGeneration) return;
+            self.markInvalid(['#ecSonarrUrl', '#ecSonarrKey']);
+            self.setPanel('error', 'Sonarr is not working: ' + message);
+        };
+        call('POST', 'TestSonarr', { SonarrUrl: s.SonarrUrl, SonarrApiKey: '' }).then(function (result) {
+            if (!result.Success) return failed(result.Message);
+            if (check === self.checkGeneration) self.setPanel(level, text);
+        }, function () { failed('the connection could not be checked.'); });
+    };
+
+    View.prototype.showSettings = function (s) {
+        var view = this.view;
+        view.querySelector('#ecSonarrUrl').value = s.SonarrUrl || '';
+        view.querySelector('#ecSonarrKey').value = '';
+        view.querySelector('#ecKeyNote').textContent = s.HasSonarrApiKey
+            ? 'An API key is saved. Leave blank to keep it (re-enter it if you change the URL).'
+            : 'No API key saved. Find it in Sonarr under Settings > General.';
+        view.querySelector('#ecClearKey').checked = false;
+        view.querySelector('#ecSpecials').checked = !!s.IncludeSpecials;
+        view.querySelector('#ecMissingBadges').checked = !!s.ShowMissingBadges;
+        view.querySelector('#ecUpcomingBadges').checked = !!s.ShowUpcomingBadges;
+        view.querySelector('#ecVersion').textContent = s.Version ? 'v' + s.Version : '';
+        this.settings = s;
+        this.settingsLevel = undefined;
+        this.checkSettings();
+        this.locked = s.Locked;
+        this.renderLock();
+    };
+
+    View.prototype.save = function () {
+        var self = this;
+        var view = this.view;
+        var state = view.querySelector('#ecSettingsState');
+        loading.show();
+        call('POST', 'Settings', {
+            SonarrUrl: view.querySelector('#ecSonarrUrl').value,
+            SonarrApiKey: view.querySelector('#ecSonarrKey').value,
+            ClearSonarrApiKey: view.querySelector('#ecClearKey').checked,
+            IncludeSpecials: view.querySelector('#ecSpecials').checked,
+            ShowMissingBadges: view.querySelector('#ecMissingBadges').checked,
+            ShowUpcomingBadges: view.querySelector('#ecUpcomingBadges').checked
+        }).then(function (s) {
+            loading.hide();
+            self.showSettings(s);
+            state.textContent = 'Saved. Run a scan to apply source or specials changes.';
+        }, function () {
+            loading.hide();
+            state.textContent = 'Settings were not saved. Unlock settings and check that the Sonarr URL is a valid http or https address.';
+            self.checkGeneration = (self.checkGeneration || 0) + 1;
+            self.setPanel('error', 'Settings were not saved.');
+        });
+    };
+
+    View.prototype.test = function () {
+        var self = this;
+        var view = this.view;
+        var state = view.querySelector('#ecSettingsState');
+        state.textContent = 'Testing...';
+        var entered = {
+            SonarrUrl: view.querySelector('#ecSonarrUrl').value.trim(),
+            SonarrApiKey: view.querySelector('#ecSonarrKey').value
+        };
+        call('POST', 'TestSonarr', entered).then(function (result) {
+            state.textContent = result.Message;
+            // The border reflects the saved settings; unsaved entries only highlight their fields.
+            if (self.settings && entered.SonarrUrl === self.settings.SonarrUrl && !entered.SonarrApiKey) self.checkSettings();
+            else self.markInvalid(result.Success ? [] : ['#ecSonarrUrl', '#ecSonarrKey']);
+        }, function () {
+            state.textContent = 'The connection test failed.';
+        });
+    };
+
+    View.prototype.start = function (path) {
+        var self = this;
+        call('POST', path).then(function (result) {
+            if (!result.Success) self.showError(result.Message);
+            self.refresh();
+        }, function () { self.showError('The scan could not be started.'); });
+    };
+
+    View.prototype.refresh = function () {
+        var self = this;
+        clearTimeout(this.timer);
+        if (!this.active) return;
+        var generation = this.lockGeneration;
+        call('GET', 'Status').then(function (data) {
+            self.data = data;
+            // A finished scan is a good time to notice that Sonarr stopped working.
+            if (self.scanRunning && data.Scan.State !== 'Running') self.checkSettings();
+            self.scanRunning = data.Scan.State === 'Running';
+            if (generation === self.lockGeneration && !self.lockChanging) self.locked = data.SettingsLocked;
+            self.renderLock();
+            self.renderScan(data.Scan);
+            self.renderScanPanel(data);
+            self.render(false);
+            if (self.active) self.timer = setTimeout(function () { self.refresh(); }, data.Scan.State === 'Running' ? 2000 : 30000);
+        }, function () {
+            self.showError('Status could not be loaded. Administrator access is required.');
+        });
+    };
+
+    View.prototype.renderScan = function (scan) {
+        var view = this.view;
+        var running = scan.State === 'Running';
+        var text;
+        if (running)
+            text = scan.Scope + ': ' + scan.Done + ' of ' + scan.Total + (scan.Current ? ' \u2014 ' + scan.Current : '');
+        else if (scan.State === 'Idle')
+            text = 'No scan has run since the server started.';
+        else
+            text = scan.State + ' \u00B7 ' + scan.Scope + ' \u00B7 ' + scan.Done + ' of ' + scan.Total + ' \u00B7 ' + when(scan.Finished) +
+                (scan.Message ? ' \u00B7 ' + scan.Message : '');
+        view.querySelector('#ecScanState').textContent = text;
+
+        var progress = view.querySelector('#ecProgress');
+        progress.classList.toggle('hide', !running);
+        progress.value = scan.Total ? 100 * scan.Done / scan.Total : 0;
+        view.querySelector('#ecCancel').classList.toggle('hide', !running);
+        view.querySelector('#ecScanAll').disabled = running;
+        var failures = view.querySelector('#ecFailures');
+        failures.textContent = '';
+        (scan.Failures || []).slice(0, 10).forEach(function (line) { failures.appendChild(element('div', '', line)); });
+        if (scan.FailureCount > 10) failures.appendChild(element('div', '', 'and ' + (scan.FailureCount - 10) + ' more.'));
+    };
+
+    // Green: a full scan finished in the last day. Orange: none did. Red: nothing is scheduled.
+    View.prototype.renderScanPanel = function (data) {
+        var scan = data.Scan;
+        var last = data.LastFullScan ? new Date(data.LastFullScan) : null;
+        var recent = last && Date.now() - last.getTime() < 24 * 60 * 60 * 1000;
+        var lastText = last ? 'Last full scan ' + when(data.LastFullScan) + '.' : 'No full scan has completed yet.';
+        var level, text;
+        if (scan.State === 'Running') {
+            level = 'running';
+            text = 'Scanning: ' + scan.Done + ' of ' + scan.Total + '. ' + lastText;
+        } else if (data.ScheduleProblem) {
+            level = 'error';
+            text = 'No scheduled scan. ' + data.ScheduleProblem + ' ' + lastText;
+        } else if (scan.State === 'Failed') {
+            level = 'warning';
+            text = 'The last scan failed: ' + scan.Message + ' ' + lastText;
+        } else if (recent) {
+            level = 'success';
+            text = lastText;
+        } else {
+            level = 'warning';
+            text = last ? 'No full scan in the last 24 hours. ' + lastText : lastText;
+        }
+        var panel = this.view.querySelector('#ecScanPanel');
+        this.view.querySelector('#ecScanSummary').textContent = text;
+        this.view.querySelector('#ecScanBadge').hidden = scan.State !== 'Running';
+        if (level === this.scanLevel) return;
+        // Only a healthy panel starts collapsed; later changes never close a panel the user is reading.
+        if (this.scanLevel === undefined) panel.open = level !== 'success';
+        else if (level !== 'success') panel.open = true;
+        this.scanLevel = level;
+        panel.dataset.level = level;
+    };
+
+    View.prototype.render = function (force) {
+        if (!this.data) return;
+        var view = this.view;
+        var filter = view.querySelector('#ecFilter').value;
+        var search = view.querySelector('#ecSearch').value.trim().toLowerCase();
+        var all = this.data.Series || [];
+        var shown = all.filter(function (s) {
+            if (search && (s.Name || '').toLowerCase().indexOf(search) < 0) return false;
+            if (filter === 'missing') return s.Missing > 0;
+            if (filter === 'upcoming') return s.Upcoming > 0;
+            if (filter === 'unknown') return isUncertain(s);
+            if (filter === 'complete') return s.State === 'Complete' && !isStale(s);
+            return true;
+        });
+        shown.sort(function (a, b) {
+            return (b.Missing > 0) - (a.Missing > 0) || (a.Name || '').localeCompare(b.Name || '');
+        });
+
+        var key = JSON.stringify(shown);
+        if (!force && key === this.lastRender) return;
+        this.lastRender = key;
+
+        var missing = all.filter(function (s) { return s.Missing > 0; }).length;
+        var uncertain = all.filter(isUncertain).length;
+        var visible = Math.min(shown.length, this.limit);
+        view.querySelector('#ecSummary').textContent = visible + ' of ' + all.length + ' series shown; ' +
+            missing + ' with missing episodes, ' + uncertain + ' unknown or stale.';
+        view.querySelector('#ecMore').classList.toggle('hide', shown.length <= this.limit);
+
+        var container = view.querySelector('#ecSeries');
+        var open = {};
+        container.querySelectorAll('details[open]').forEach(function (d) { open[d.dataset.id] = true; });
+        container.textContent = '';
+        var self = this;
+        shown.slice(0, this.limit).forEach(function (s) { container.appendChild(seriesCard(self, s, !!open[s.ItemId])); });
+        if (!shown.length)
+            container.appendChild(element('div', 'ecNote', search ? 'No matching series in this view.' : emptyMessages[all.length ? filter : 'all']));
+    };
+
+    return View;
+});
