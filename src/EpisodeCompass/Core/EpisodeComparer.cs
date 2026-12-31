@@ -98,6 +98,15 @@ namespace EpisodeCompass.Core
             foreach (var season in seasons.Values)
                 season.State = SeasonState(season, expected.Status, season.Number >= latestAired);
 
+            // An undated season after everything a continuing series has released is only announced, not a gap.
+            if (expected.Status == AiringStatus.Continuing && seasons.Values.Any(s => s.Number > 0 && s.Available > 0))
+            {
+                var latestStarted = seasons.Values.Where(s => s.Aired > 0 || s.Available > 0).Max(s => s.Number);
+                foreach (var season in seasons.Values)
+                    if (season.Number > latestStarted && season.UnknownDate > 0)
+                        season.State = CompletionState.NotAired;
+            }
+
             result.Seasons = seasons.Values.ToList();
             result.Missing = result.Seasons.Sum(s => s.Missing);
             result.Upcoming = result.Seasons.Sum(s => s.Upcoming);
@@ -165,7 +174,9 @@ namespace EpisodeCompass.Core
         private static CompletionState SeriesState(SeriesResult result, int expectedCount, int extras)
         {
             if (result.Missing > 0) return CompletionState.Missing;
-            if (expectedCount == 0 || result.Unverified > 0 || result.UnknownDate > 0) return CompletionState.Unknown;
+            if (expectedCount == 0 || result.Unverified > 0 ||
+                result.Seasons.Any(s => s.UnknownDate > 0 && s.State != CompletionState.NotAired))
+                return CompletionState.Unknown;
             var aired = result.Seasons.Sum(s => s.Aired);
             if (aired == 0) return result.Upcoming > 0 ? CompletionState.NotAired : CompletionState.Unknown;
             if (result.Upcoming > 0 || result.Airing != AiringStatus.Ended) return CompletionState.UpToDate;

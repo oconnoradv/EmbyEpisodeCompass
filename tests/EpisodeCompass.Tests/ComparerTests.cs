@@ -66,6 +66,17 @@ public class ComparerTests
         Assert.Equal(1, result.UnknownDate);
     }
 
+    [Theory]
+    [InlineData(AiringStatus.Continuing, 2, CompletionState.UpToDate)]
+    [InlineData(AiringStatus.Ended, 2, CompletionState.Unknown)]
+    [InlineData(AiringStatus.Continuing, 1, CompletionState.Unknown)]
+    public void UndatedEpisodesOnlyPassInALaterSeasonOfAContinuingSeries(AiringStatus status, int undatedSeason, CompletionState state)
+    {
+        var result = Compare(status, new[] { Ep(1, 1), Ep(undatedSeason, 2, null) }, new[] { Local(1, 1) });
+        Assert.Equal(state, result.State);
+        Assert.Equal(1, result.UnknownDate);
+    }
+
     [Fact]
     public void DateOnlyEpisodeIsNotMissingUntilTheDayHasPassed()
     {
