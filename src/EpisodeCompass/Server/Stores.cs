@@ -109,12 +109,21 @@ namespace EpisodeCompass.Server
             ? settings : settings.WithApiKey(protector.Protect(settings.SonarrApiKey)));
     }
 
+    /// <summary>A full scan that has not completed, so the next one can skip what it already checked.</summary>
+    public sealed class UnfinishedScan
+    {
+        public DateTimeOffset Started { get; set; }
+        public string SonarrUrl { get; set; }
+        public bool IncludeSpecials { get; set; }
+    }
+
     /// <summary>Cached scan results, keyed by the primary Emby series item ID.</summary>
     public sealed class ResultStore
     {
         private sealed class Document
         {
             public DateTimeOffset? LastFullScan { get; set; }
+            public UnfinishedScan Unfinished { get; set; }
             public List<SeriesResult> Series { get; set; } = new List<SeriesResult>();
         }
 
@@ -123,6 +132,7 @@ namespace EpisodeCompass.Server
         private Dictionary<string, SeriesResult> byId;
         private Dictionary<string, SeriesResult> byItem;
         private DateTimeOffset? lastFullScan;
+        private UnfinishedScan unfinished;
 
         public ResultStore(string path) { this.path = path; }
 
@@ -131,6 +141,12 @@ namespace EpisodeCompass.Server
         {
             get { lock (sync) { Load(); return lastFullScan; } }
             set { lock (sync) { Load(); lastFullScan = value; } }
+        }
+
+        public UnfinishedScan Unfinished
+        {
+            get { lock (sync) { Load(); return unfinished; } }
+            set { lock (sync) { Load(); unfinished = value; } }
         }
 
         public IReadOnlyList<SeriesResult> All()
@@ -176,7 +192,7 @@ namespace EpisodeCompass.Server
             lock (sync)
             {
                 var all = Load();
-                JsonFile.Write(path, new Document { LastFullScan = lastFullScan, Series = all.Values.ToList() });
+                JsonFile.Write(path, new Document { LastFullScan = lastFullScan, Unfinished = unfinished, Series = all.Values.ToList() });
             }
         }
 
@@ -186,6 +202,7 @@ namespace EpisodeCompass.Server
             // Results are a rebuildable cache, so an unreadable file is simply discarded.
             var document = JsonFile.Read<Document>(path) ?? new Document();
             lastFullScan = document.LastFullScan;
+            unfinished = document.Unfinished;
             byId = document.Series.Where(s => s.ItemId != null).GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Last());
             Index();
             return byId;

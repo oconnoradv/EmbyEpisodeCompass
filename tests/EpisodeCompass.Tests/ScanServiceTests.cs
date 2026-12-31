@@ -60,6 +60,53 @@ public class ScanServiceTests : IDisposable
         Assert.Equal(results.LastFullScan, new ResultStore(Path.Combine(folder, "results.json")).LastFullScan);
     }
 
+    [Theory]
+    [InlineData(1, false, 0)]
+    [InlineData(7, false, 1)]
+    [InlineData(1, true, 1)]
+    public async Task UnfinishedFullScanIsResumedOnlyWhileRecentAndUnderTheSameSettings(int hoursAgo, bool specialsChanged, int lookups)
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        await Scan();
+        results.Unfinished = new UnfinishedScan { Started = DateTimeOffset.UtcNow.AddHours(-hoursAgo), SonarrUrl = "" };
+        if (specialsChanged) settings.Write(new Settings { IncludeSpecials = true });
+        tvMaze.Requests.Clear();
+
+        await Scan();
+
+        Assert.Equal(lookups, tvMaze.Requests.Count(r => r.StartsWith("/lookup")));
+        Assert.Equal(1, service.Status.Done);
+        Assert.Null(results.Unfinished);
+    }
+
+    [Fact]
+    public async Task CancelledFullScanStaysUnfinishedAcrossRestart()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        using var cancelled = new CancellationTokenSource();
+        library.OnGetSeries = cancelled.Cancel;
+        await service.TryStart(null, false, cancelled.Token);
+
+        Assert.Equal(JobState.Cancelled, service.Status.State);
+        Assert.NotNull(new ResultStore(Path.Combine(folder, "results.json")).Unfinished);
+    }
+
+    [Fact]
+    public async Task SeveralChangedSeriesAreScannedTogether()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        library.Add("2", "Other", null, null);
+        library.Add("3", "Untouched", null, null);
+        TvMazeShow(100);
+
+        await service.TryStartSeries(new[] { "1", "2" }, CancellationToken.None);
+
+        Assert.Equal(new[] { "2", "1" }, results.All().Select(r => r.ItemId));
+        Assert.Null(results.LastFullScan);
+        Assert.Null(results.Unfinished);
+    }
+
     [Fact]
     public async Task UsesTvMazeWithoutSonarrAndTreatsPlaceholderAirstampAsUnknown()
     {
@@ -197,7 +244,13 @@ public class ScanServiceTests : IDisposable
                 episodes.Select(e => new LocalEpisode { Season = e.Season, Number = e.Number }).ToList()));
 
         public void Remove(string id) => items.RemoveAll(i => i.Series.ItemId == id);
-        public IReadOnlyList<LocalSeries> GetSeries() => items.Select(i => i.Series).ToList();
+        public Action OnGetSeries { get; set; }
+
+        public IReadOnlyList<LocalSeries> GetSeries()
+        {
+            OnGetSeries?.Invoke();
+            return items.Select(i => i.Series).ToList();
+        }
         public IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series) => items.Single(i => i.Series == series).Episodes;
     }
 

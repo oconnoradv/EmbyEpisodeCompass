@@ -70,7 +70,9 @@ namespace EpisodeCompass.Server
         {
             if (!(e.Item is Episode episode) || episode.IsVirtualItem || episode.SeriesId <= 0) return;
             var seriesId = episode.SeriesId.ToString();
-            if (Plugin.Instance?.Results.Find(seriesId) == null) return;
+            // New series are included once a full scan has completed; before that the plugin is still being set up.
+            var results = Plugin.Instance?.Results;
+            if (results == null || (results.Find(seriesId) == null && results.LastFullScan == null)) return;
             lock (pending) pending.Add(seriesId);
             timer.Change(Debounce, Timeout.InfiniteTimeSpan);
         }
@@ -85,23 +87,19 @@ namespace EpisodeCompass.Server
                 ids = pending.ToList();
                 pending.Clear();
             }
-            foreach (var id in ids)
+            if (ids.Count == 0) return;
+            try
             {
-                try
-                {
-                    var job = plugin.Scans.TryStart(id, false, shutdown.Token);
-                    if (job == null)
-                    {
-                        lock (pending) pending.Add(id);
-                        continue;
-                    }
+                var job = plugin.Scans.TryStartSeries(ids, shutdown.Token);
+                if (job == null)
+                    lock (pending) pending.UnionWith(ids);
+                else
                     await job.ConfigureAwait(false);
-                }
-                catch (Exception error)
-                {
-                    plugin.Logger.Warn("Automatic series refresh failed: " + error.GetType().Name);
-                    plugin.Diagnostics.Add("WARN", "Automatic series refresh failed: " + error.GetType().Name);
-                }
+            }
+            catch (Exception error)
+            {
+                plugin.Logger.Warn("Automatic series refresh failed: " + error.GetType().Name);
+                plugin.Diagnostics.Add("WARN", "Automatic series refresh failed: " + error.GetType().Name);
             }
             lock (pending)
                 if (pending.Count > 0 && !shutdown.IsCancellationRequested) timer.Change(Debounce, Timeout.InfiniteTimeSpan);

@@ -17,7 +17,9 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 - Uses [Sonarr](https://sonarr.tv) (optional) or [TVmaze](https://www.tvmaze.com) for the expected episode list.
 - Adds missing/upcoming badges to series and season posters. Original artwork is not changed.
 - Scans daily on a schedule, on demand for everything or for one series, and about two minutes after episode files are
-  added to or removed from an already scanned series.
+  added or removed (including for newly added series, once a full scan has completed).
+- Resumes an interrupted full scan: one started within 6 hours skips series that were already checked, unless the
+  Sonarr URL or specials setting has changed. Failed and unmatched series are always retried.
 
 ## Install
 

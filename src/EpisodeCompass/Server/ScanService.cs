@@ -44,6 +44,7 @@ namespace EpisodeCompass.Server
         private const int MaxListedFailures = 100;
         private const int SaveEvery = 25;
         private const int MaxConsecutiveOutages = 5;
+        private static readonly TimeSpan ResumeWindow = TimeSpan.FromHours(6);
 
         private readonly ILocalLibrary library;
         private readonly SettingsStore settings;
@@ -109,7 +110,15 @@ namespace EpisodeCompass.Server
         /// Starts a scan of all series, or of the series containing <paramref name="itemId"/>.
         /// Returns null when a scan is already running. <paramref name="forceRefresh"/> bypasses cached source data.
         /// </summary>
-        public Task TryStart(string itemId, bool forceRefresh, CancellationToken external, IProgress<double> progress = null)
+        public Task TryStart(string itemId, bool forceRefresh, CancellationToken external, IProgress<double> progress = null) =>
+            Start(itemId == null ? null : new[] { itemId }, forceRefresh, external, progress);
+
+        /// <summary>Scans the series containing any of the items. Returns null when a scan is already running.</summary>
+        public Task TryStartSeries(IReadOnlyCollection<string> itemIds, CancellationToken external) =>
+            Start(itemIds, false, external, null);
+
+        private Task Start(IReadOnlyCollection<string> itemIds, bool forceRefresh, CancellationToken external,
+            IProgress<double> progress)
         {
             CancellationTokenSource source;
             lock (sync)
@@ -119,14 +128,15 @@ namespace EpisodeCompass.Server
                 status = new ScanStatus
                 {
                     State = JobState.Running,
-                    Scope = itemId == null ? "All series" : "One series",
+                    Scope = itemIds == null ? "All series" : itemIds.Count == 1 ? "One series" : "Changed series",
                     Started = clock()
                 };
             }
-            return Task.Run(() => RunAsync(itemId, forceRefresh, source, progress));
+            return Task.Run(() => RunAsync(itemIds, forceRefresh, source, progress));
         }
 
-        private async Task RunAsync(string itemId, bool forceRefresh, CancellationTokenSource source, IProgress<double> progress)
+        private async Task RunAsync(IReadOnlyCollection<string> itemIds, bool forceRefresh, CancellationTokenSource source,
+            IProgress<double> progress)
         {
             var state = JobState.Completed;
             string message = null;
@@ -136,11 +146,12 @@ namespace EpisodeCompass.Server
             {
                 var options = settings.Read();
                 var all = library.GetSeries();
-                var targets = itemId == null ? all : all.Where(s => s.ItemIds.Contains(itemId)).ToList();
-                if (itemId != null && targets.Count == 0)
+                var targets = itemIds == null ? all : all.Where(s => s.ItemIds.Any(itemIds.Contains)).ToList();
+                if (itemIds != null && targets.Count == 0)
                     throw new InvalidOperationException("That series was not found in Emby.");
                 Update(s => s.Total = targets.Count);
                 note("Scan started: " + targets.Count + " series, source " + (options.UsesSonarr ? "Sonarr with TVmaze fallback." : "TVmaze."));
+                var resumeFrom = itemIds == null ? BeginFullScan(options) : null;
 
                 if (options.UsesSonarr)
                 {
@@ -164,8 +175,11 @@ namespace EpisodeCompass.Server
                     Update(s => s.Current = target.Name);
                     try
                     {
-                        await ScanSeriesAsync(target, options, sonarr, forceRefresh, token).ConfigureAwait(false);
-                        outages = 0;
+                        if (!CheckedSince(target, resumeFrom))
+                        {
+                            await ScanSeriesAsync(target, options, sonarr, forceRefresh, token).ConfigureAwait(false);
+                            outages = 0;
+                        }
                     }
                     catch (ProviderException error)
                     {
@@ -184,10 +198,11 @@ namespace EpisodeCompass.Server
                     if (done % SaveEvery == 0) results.Save();
                 }
 
-                if (itemId == null)
+                if (itemIds == null)
                 {
                     results.RetainOnly(all.Select(s => s.ItemId));
                     results.LastFullScan = clock();
+                    results.Unfinished = null;
                 }
                 var failures = Status.FailureCount;
                 if (failures > 0) message = failures + " series could not be refreshed.";
@@ -233,6 +248,37 @@ namespace EpisodeCompass.Server
                     final.FailureCount + " failed.");
                 source.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Records that a full scan is under way. Returns the start of a recent unfinished one with the same source
+        /// settings, whose successful checks need not be repeated.
+        /// </summary>
+        private DateTimeOffset? BeginFullScan(Settings options)
+        {
+            var previous = results.Unfinished;
+            var now = clock();
+            if (previous != null && now - previous.Started < ResumeWindow &&
+                previous.SonarrUrl == options.SonarrUrl && previous.IncludeSpecials == options.IncludeSpecials)
+            {
+                note("Resuming the unfinished scan; series it already checked are skipped.");
+                return previous.Started;
+            }
+            results.Unfinished = new UnfinishedScan
+            {
+                Started = now, SonarrUrl = options.SonarrUrl, IncludeSpecials = options.IncludeSpecials
+            };
+            results.Save();
+            return null;
+        }
+
+        private bool CheckedSince(LocalSeries series, DateTimeOffset? since)
+        {
+            if (since == null) return false;
+            var result = results.Find(series.ItemId);
+            // Failed and unmatched series are always retried.
+            return result != null && result.Error == null && result.State != CompletionState.Unknown &&
+                result.LastSuccess >= since && new HashSet<string>(result.ItemIds).SetEquals(series.ItemIds);
         }
 
         private async Task ScanSeriesAsync(LocalSeries series, Settings options, SonarrClient sonarr,
