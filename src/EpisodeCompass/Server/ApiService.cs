@@ -62,6 +62,20 @@ namespace EpisodeCompass.Server
         public string Imdb { get; set; }
     }
 
+    [Route("/EpisodeCompass/TvMaze/{Id}", "GET")]
+    public class GetTvMazeShow : IReturn<SuggestionsDto>
+    {
+        public int Id { get; set; }
+    }
+
+    [Route("/EpisodeCompass/TvMazeId", "POST")]
+    public class SetTvMazeId : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        /// <summary>Null removes the choice.</summary>
+        public int? TvMazeId { get; set; }
+    }
+
     [Route("/EpisodeCompass/SettingsLock", "POST")]
     public class SetSettingsLock : IReturn<LockDto>
     {
@@ -137,6 +151,8 @@ namespace EpisodeCompass.Server
         public bool ScanNeeded { get; set; }
         /// <summary>Posters with badges turned off: a series ID, or "seriesId:season".</summary>
         public List<string> HiddenBadges { get; set; }
+        /// <summary>TVmaze shows chosen by hand, by series ID.</summary>
+        public Dictionary<string, int> TvMazeIds { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -265,11 +281,48 @@ namespace EpisodeCompass.Server
             if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
 
             Plugin.Library.SetProviderIds(series.ItemIds, series.Ids.With(chosen));
+            // A hand-picked TVmaze show would otherwise still override the IDs just chosen.
+            Plugin.TvMazeIds.Set(series.ItemIds, null);
             var scan = Start(series.ItemId);
             return new MessageDto
             {
                 Success = true,
                 Message = "The ID was updated in Emby. " +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
+        }
+
+        public async Task<object> Get(GetTvMazeShow request)
+        {
+            if (request.Id <= 0) return new SuggestionsDto { Message = "Enter a TVmaze show ID." };
+            try
+            {
+                var show = await Plugin.TvMaze.ShowAsync(request.Id, CancellationToken.None).ConfigureAwait(false);
+                return show == null
+                    ? new SuggestionsDto { Message = "TVmaze has no show with ID " + request.Id + "." }
+                    : new SuggestionsDto { Success = true, Items = new List<SeriesSuggestion> { show } };
+            }
+            catch (ProviderException error)
+            {
+                return new SuggestionsDto { Message = error.Message };
+            }
+        }
+
+        public object Post(SetTvMazeId request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            if (request.TvMazeId <= 0) return new MessageDto { Message = "Enter a TVmaze show ID." };
+            if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
+
+            Plugin.TvMazeIds.Set(series.ItemIds, request.TvMazeId);
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = (request.TvMazeId.HasValue
+                        ? "The series now uses TVmaze show " + request.TvMazeId + ". "
+                        : "The TVmaze choice was removed. ") +
                     (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
             };
         }
@@ -308,10 +361,13 @@ namespace EpisodeCompass.Server
                     Message = "Not scanned yet."
                 }).ToList();
             var hidden = new List<string>();
+            var chosen = new Dictionary<string, int>();
             for (var i = 0; i < local.Count; i++)
             {
                 var ids = local[i].ItemIds;
                 var id = series[i].ItemId;
+                var tvMazeId = Plugin.TvMazeIds.Find(ids);
+                if (tvMazeId.HasValue) chosen[id] = tvMazeId.Value;
                 if (Plugin.BadgeOverrides.IsHidden(ids, null)) hidden.Add(id);
                 hidden.AddRange(series[i].Seasons.Where(s => Plugin.BadgeOverrides.IsHidden(ids, s.Number))
                     .Select(s => id + ":" + s.Number));
@@ -320,6 +376,7 @@ namespace EpisodeCompass.Server
             return new StatusDto
             {
                 HiddenBadges = hidden,
+                TvMazeIds = chosen,
                 ScanNeeded = Plugin.Results.ScanNeeded(ReadSavedOrDefault()),
                 Scan = scan,
                 Series = series,

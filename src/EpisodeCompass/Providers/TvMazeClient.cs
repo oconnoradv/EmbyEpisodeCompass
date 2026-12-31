@@ -57,43 +57,88 @@ namespace EpisodeCompass.Providers
             using (show)
             {
                 var root = show.RootElement;
-                var id = Http.Number(root, "id");
-                if (!id.HasValue) throw Bad("returned a show without an ID.");
-                var externals = root.TryGetProperty("externals", out var e) ? e : default;
-                var found = new ExternalIds(Http.Number(externals, "thetvdb")?.ToString(), Http.Text(externals, "imdb"));
-                if (ids.Conflicts(found))
+                if (ids.Conflicts(Externals(root)))
                     throw new AmbiguousMatchException("The TVmaze record has a TVDB or IMDb ID that contradicts Emby's.");
-
-                var series = new ExpectedSeries
-                {
-                    Source = ProviderName,
-                    SourceUrl = Http.Text(root, "url"),
-                    Status = MapStatus(Http.Text(root, "status"))
-                };
-                using (var episodes = await GetJsonAsync("/shows/" + id.Value + "/episodes?specials=1", token).ConfigureAwait(false))
-                {
-                    if (episodes == null || episodes.RootElement.ValueKind != JsonValueKind.Array)
-                        throw Bad("did not return an episode list.");
-                    foreach (var item in episodes.RootElement.EnumerateArray())
-                    {
-                        var special = (Http.Text(item, "type") ?? "regular") != "regular";
-                        var season = Http.Number(item, "season");
-                        if (!season.HasValue) throw Bad("returned an episode without a season.");
-                        var airDate = Http.Date(item, "airdate");
-                        series.Episodes.Add(new ExpectedEpisode
-                        {
-                            Season = special ? 0 : season.Value,
-                            Number = special ? null : Http.Number(item, "number"),
-                            // TVmaze fills airstamp with a placeholder when the date is unknown.
-                            AirTime = airDate.HasValue ? Http.Time(item, "airstamp") : null,
-                            AirDate = airDate,
-                            Title = Http.Text(item, "name"),
-                            IsSpecial = special
-                        });
-                    }
-                }
-                return Store(key, series);
+                return Store(key, await ReadSeriesAsync(root, token).ConfigureAwait(false));
             }
+        }
+
+        /// <summary>
+        /// The show an administrator chose by its TVmaze ID, so its TVDB and IMDb IDs are not compared.
+        /// Returns null when TVmaze has no such show.
+        /// </summary>
+        public async Task<ExpectedSeries> GetByIdAsync(int id, bool forceRefresh, CancellationToken token)
+        {
+            var key = "id:" + id;
+            lock (cache)
+                if (!forceRefresh && cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.Item1 < CacheLifetime)
+                    return hit.Item2;
+
+            using (var show = await GetJsonAsync("/shows/" + id, token).ConfigureAwait(false))
+                return Store(key, show == null ? null : await ReadSeriesAsync(show.RootElement, token).ConfigureAwait(false));
+        }
+
+        /// <summary>Title, year and picture of one show, to check before choosing it; null when there is none.</summary>
+        public async Task<SeriesSuggestion> ShowAsync(int id, CancellationToken token)
+        {
+            using (var show = await GetJsonAsync("/shows/" + id, token).ConfigureAwait(false))
+                return show == null ? null : Suggestion(show.RootElement);
+        }
+
+        private async Task<ExpectedSeries> ReadSeriesAsync(JsonElement root, CancellationToken token)
+        {
+            var id = Http.Number(root, "id");
+            if (!id.HasValue) throw Bad("returned a show without an ID.");
+            var series = new ExpectedSeries
+            {
+                Source = ProviderName,
+                SourceUrl = Http.Text(root, "url"),
+                Status = MapStatus(Http.Text(root, "status"))
+            };
+            using (var episodes = await GetJsonAsync("/shows/" + id.Value + "/episodes?specials=1", token).ConfigureAwait(false))
+            {
+                if (episodes == null || episodes.RootElement.ValueKind != JsonValueKind.Array)
+                    throw Bad("did not return an episode list.");
+                foreach (var item in episodes.RootElement.EnumerateArray())
+                {
+                    var special = (Http.Text(item, "type") ?? "regular") != "regular";
+                    var season = Http.Number(item, "season");
+                    if (!season.HasValue) throw Bad("returned an episode without a season.");
+                    var airDate = Http.Date(item, "airdate");
+                    series.Episodes.Add(new ExpectedEpisode
+                    {
+                        Season = special ? 0 : season.Value,
+                        Number = special ? null : Http.Number(item, "number"),
+                        // TVmaze fills airstamp with a placeholder when the date is unknown.
+                        AirTime = airDate.HasValue ? Http.Time(item, "airstamp") : null,
+                        AirDate = airDate,
+                        Title = Http.Text(item, "name"),
+                        IsSpecial = special
+                    });
+                }
+            }
+            return series;
+        }
+
+        private static ExternalIds Externals(JsonElement show)
+        {
+            var externals = show.TryGetProperty("externals", out var e) ? e : default;
+            return new ExternalIds(Http.Number(externals, "thetvdb")?.ToString(), Http.Text(externals, "imdb"));
+        }
+
+        private static SeriesSuggestion Suggestion(JsonElement show)
+        {
+            var ids = Externals(show);
+            return new SeriesSuggestion
+            {
+                Source = ProviderName,
+                Title = Http.Text(show, "name"),
+                Year = Http.Date(show, "premiered")?.Year,
+                Tvdb = ids.Tvdb,
+                Imdb = ids.Imdb,
+                SourceUrl = Http.Text(show, "url"),
+                ImageUrl = Http.ImageUrl(show.TryGetProperty("image", out var image) ? Http.Text(image, "medium") : null)
+            };
         }
 
         /// <summary>Title search, used only to suggest IDs to an administrator, never to match.</summary>
@@ -107,19 +152,7 @@ namespace EpisodeCompass.Providers
                 foreach (var item in document.RootElement.EnumerateArray())
                 {
                     if (!item.TryGetProperty("show", out var show) || show.ValueKind != JsonValueKind.Object) continue;
-                    var externals = show.TryGetProperty("externals", out var e) ? e : default;
-                    var ids = new ExternalIds(Http.Number(externals, "thetvdb")?.ToString(), Http.Text(externals, "imdb"));
-                    if (!ids.Any) continue;
-                    found.Add(new SeriesSuggestion
-                    {
-                        Source = ProviderName,
-                        Title = Http.Text(show, "name"),
-                        Year = Http.Date(show, "premiered")?.Year,
-                        Tvdb = ids.Tvdb,
-                        Imdb = ids.Imdb,
-                        SourceUrl = Http.Text(show, "url"),
-                        ImageUrl = Http.ImageUrl(show.TryGetProperty("image", out var image) ? Http.Text(image, "medium") : null)
-                    });
+                    if (Externals(show).Any) found.Add(Suggestion(show));
                 }
             }
             return found;

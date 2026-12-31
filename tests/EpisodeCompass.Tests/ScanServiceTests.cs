@@ -108,6 +108,34 @@ public class ScanServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task HandChosenTvMazeShowOverridesSonarrAndEmbyIds()
+    {
+        UseSonarr();
+        sonarr.On("/base/api/v3/series", "[]");
+        tvMaze.On("/shows/7", """{"id":7,"url":"https://www.tvmaze.com/shows/7/x","status":"Ended","externals":{}}""");
+        tvMaze.On("/shows/7/episodes?specials=1",
+            """[{"season":1,"number":1,"type":"regular","airdate":"2020-01-01","airstamp":"2020-01-01T12:00:00+00:00"}]""");
+        // Neither Emby ID is looked up, and a show without external IDs still matches.
+        library.Add("1", "Show", "100", null, (1, 1));
+        var chosen = new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json"));
+        chosen.Set(new[] { "1" }, 7);
+        var pinned = new ScanService(library, settings, results,
+            new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask),
+            s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey, new HttpClient(sonarr)), () => DateTimeOffset.UtcNow,
+            _ => { }, chosen: new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json")));
+
+        await pinned.TryStart("1", true, CancellationToken.None);
+
+        var result = results.Find("1");
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Equal("TVmaze", result.Source);
+        Assert.DoesNotContain(tvMaze.Requests, r => r.StartsWith("/lookup"));
+
+        chosen.Set(new[] { "1" }, null);
+        Assert.Null(new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json")).Find(new[] { "1" }));
+    }
+
+    [Fact]
     public async Task UsesTvMazeWithoutSonarrAndTreatsPlaceholderAirstampAsUnknown()
     {
         library.Add("1", "Show", "100", null, (1, 1));

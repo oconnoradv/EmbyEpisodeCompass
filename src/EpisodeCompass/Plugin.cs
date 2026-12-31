@@ -22,12 +22,13 @@ namespace EpisodeCompass
                 Path.Combine(paths.DataPath, "episodecompass.key"));
             Results = new ResultStore(Path.Combine(folder, "results.json"));
             BadgeOverrides = new BadgeOverrides(Path.Combine(folder, "badge-overrides.json"));
+            TvMazeIds = new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json"));
             Library = new EmbyLibrary(libraryManager);
             TvMaze = new TvMazeClient();
             Scans = new ScanService(Library, Settings, Results, TvMaze,
                 s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey), () => DateTimeOffset.UtcNow,
                 message => { Logger.Warn(message); Diagnostics.Add("WARN", message); },
-                message => Diagnostics.Add("INFO", message));
+                message => Diagnostics.Add("INFO", message), TvMazeIds);
             Instance = this;
         }
 
@@ -43,6 +44,7 @@ namespace EpisodeCompass
         internal SettingsLock SettingsLock { get; } = new SettingsLock();
         internal ResultStore Results { get; }
         internal BadgeOverrides BadgeOverrides { get; }
+        internal TvMazeIds TvMazeIds { get; }
         internal TvMazeClient TvMaze { get; }
         internal ILocalLibrary Library { get; }
         internal ScanService Scans { get; }

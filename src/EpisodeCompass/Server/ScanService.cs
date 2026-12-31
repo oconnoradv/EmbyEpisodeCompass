@@ -18,6 +18,7 @@ namespace EpisodeCompass.Server
         /// <summary>Name of the series folder on disk, and the year; used only to suggest missing IDs.</summary>
         public string Folder { get; set; }
         public int? Year { get; set; }
+        /// <summary>A TVmaze show chosen by hand; it takes precedence over matching by TVDB or IMDb ID.</summary>
     }
 
     public interface ILocalLibrary
@@ -59,6 +60,7 @@ namespace EpisodeCompass.Server
         private readonly Func<DateTimeOffset> clock;
         private readonly Action<string> log;
         private readonly Action<string> note;
+        private readonly TvMazeIds chosen;
         private readonly object sync = new object();
         private ScanStatus status = new ScanStatus();
         private CancellationTokenSource running;
@@ -66,9 +68,10 @@ namespace EpisodeCompass.Server
 
         public ScanService(ILocalLibrary library, SettingsStore settings, ResultStore results, TvMazeClient tvMaze,
             Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log,
-            Action<string> note = null)
+            Action<string> note = null, TvMazeIds chosen = null)
         {
             this.note = note ?? (message => { });
+            this.chosen = chosen;
             this.library = library;
             this.settings = settings;
             this.results = results;
@@ -297,7 +300,13 @@ namespace EpisodeCompass.Server
             };
             ExpectedSeries expected = null;
             string unknown = null;
-            if (!series.Ids.Any) unknown = "Emby has no TVDB or IMDb ID for this series; identify it in Emby.";
+            var tvMazeId = chosen?.Find(series.ItemIds);
+            if (tvMazeId.HasValue)
+            {
+                expected = await tvMaze.GetByIdAsync(tvMazeId.Value, forceRefresh, token).ConfigureAwait(false);
+                if (expected == null) unknown = "TVmaze has no show with the ID you chose, " + tvMazeId + ".";
+            }
+            else if (!series.Ids.Any) unknown = "Emby has no TVDB or IMDb ID for this series; identify it in Emby.";
             else
             {
                 try

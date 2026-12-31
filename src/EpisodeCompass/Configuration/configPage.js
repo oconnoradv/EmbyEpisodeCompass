@@ -84,11 +84,11 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     }
 
     // Created as an Emby button so it picks up the theme like the ones in the page markup.
-    function themedButton(text, className) {
+    function themedButton(text) {
         var button = document.createElement('button', { is: 'emby-button' });
         button.setAttribute('is', 'emby-button');
         button.type = 'button';
-        button.className = 'raised emby-button' + (className ? ' ' + className : '');
+        button.className = 'raised button-submit emby-button';
         button.textContent = text;
         return button;
     }
@@ -127,23 +127,57 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             links.appendChild(newWindowLink('View in TVmaze', item.SourceUrl, name));
     }
 
-    function matchRow(view, series, current, item) {
+    // tvMazeId is set for a show looked up by hand; choosing it pins that show instead of writing IDs to Emby.
+    function matchRow(view, series, current, item, tvMazeId) {
         var row = element('div', 'ecMatch');
         row.appendChild(poster(item));
         var text = element('div', 'ecMatchText');
         text.appendChild(element('div', 'ecName', item.Title + (item.Year ? ' (' + item.Year + ')' : '')));
-        text.appendChild(element('div', '', 'From ' + item.Source + ': ' + idText(item.Tvdb, item.Imdb)));
-        if (current.CurrentTvdb || current.CurrentImdb)
+        text.appendChild(element('div', '', tvMazeId ? 'TVmaze show ID ' + tvMazeId
+            : 'From ' + item.Source + ': ' + idText(item.Tvdb, item.Imdb)));
+        if (!tvMazeId && (current.CurrentTvdb || current.CurrentImdb))
             text.appendChild(element('div', '', 'Emby now has: ' + idText(current.CurrentTvdb, current.CurrentImdb)));
         var links = element('div', 'ecLinks');
         addSourceLinks(links, view, item, item.Title);
         text.appendChild(links);
-        var use = themedButton('Use this ID', 'button-submit');
-        use.setAttribute('aria-label', 'Use the ID of ' + item.Title + ' for ' + series.Name);
-        use.addEventListener('click', function () { view.confirmApply(series, current, item); });
+        var use = themedButton(tvMazeId ? 'Match to TVmaze show ' + tvMazeId
+            : 'Save ' + item.Source + '\u2019s ' + idText(item.Tvdb, item.Imdb) + ' to Emby');
+        use.setAttribute('aria-label', use.textContent + ': ' + item.Title + ', for ' + series.Name);
+        use.addEventListener('click', function () {
+            if (tvMazeId) view.confirmPin(series, item, tvMazeId);
+            else view.confirmApply(series, current, item);
+        });
         text.appendChild(use);
         row.appendChild(text);
         return row;
+    }
+
+    function manualEntry(view, series) {
+        var block = element('div', 'ecManual');
+        var label = element('label', 'ecField');
+        label.appendChild(element('span', '', 'Or enter a TVmaze show ID or page address'));
+        var input = element('input');
+        input.type = 'text';
+        input.maxLength = 200;
+        input.value = view.manualText[series.ItemId] || '';
+        input.dataset.manual = series.ItemId;
+        input.addEventListener('input', function () { view.manualText[series.ItemId] = input.value; });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') view.lookUp(series.ItemId);
+        });
+        label.appendChild(input);
+        block.appendChild(label);
+        var button = themedButton('Look up');
+        button.setAttribute('aria-label', 'Look up the TVmaze show for ' + series.Name);
+        button.addEventListener('click', function () { view.lookUp(series.ItemId); });
+        block.appendChild(button);
+        var state = view.manual[series.ItemId];
+        if (state) {
+            if (state.loading) block.appendChild(element('div', 'ecNote', state.loading));
+            else if (!state.Success) block.appendChild(element('div', 'ecNote', state.Message));
+            else block.appendChild(matchRow(view, series, {}, state.Items[0], state.tvMazeId));
+        }
+        return block;
     }
 
     function suggestionBlock(view, series) {
@@ -155,13 +189,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             block.appendChild(button);
         } else if (state.loading) {
             block.textContent = state.loading;
-        } else if (!state.Success || state.applied) {
-            block.textContent = state.Message;
-        } else if (!state.Items.length) {
-            block.textContent = 'No match found that would change the ID.';
+        } else if (state.applied) {
+            block.textContent = state.applied;
         } else {
-            block.appendChild(element('div', '', 'Possible matches. Check the picture and title before using an ID.'));
-            state.Items.forEach(function (item) { block.appendChild(matchRow(view, series, state, item)); });
+            if (!state.Success) block.appendChild(element('div', '', state.Message));
+            else if (!state.Items.length) block.appendChild(element('div', '', 'No match found that would change the ID.'));
+            else {
+                block.appendChild(element('div', '', 'Possible matches. Check the picture and title before saving an ID.'));
+                state.Items.forEach(function (item) { block.appendChild(matchRow(view, series, state, item)); });
+            }
+            block.appendChild(manualEntry(view, series));
         }
         return block;
     }
@@ -178,8 +215,15 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         return row;
     }
 
+    function cardTone(series) {
+        if (series.State === 'Unknown') return ' ecToneUnknown';
+        if (needsAttention(series)) return ' ecToneAttention';
+        if (series.Upcoming > 0) return ' ecToneUpcoming';
+        return series.State === 'Complete' ? ' ecToneComplete' : '';
+    }
+
     function seriesCard(view, series, open) {
-        var card = element('div', 'ecCard');
+        var card = element('div', 'ecCard' + cardTone(series));
         var row = element('div', 'ecRow');
         row.appendChild(element('span', 'ecName', series.Name));
         pills(row, series, series.State);
@@ -200,6 +244,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             encodeURIComponent(series.ItemId) + '&serverId=' + encodeURIComponent(ApiClient.serverId()), series.Name));
         addSourceLinks(links, view, series, series.Name);
         card.appendChild(links);
+        var pinned = (view.data.TvMazeIds || {})[series.ItemId];
+        if (pinned) {
+            var pinRow = element('div', 'ecRow');
+            pinRow.appendChild(element('span', 'ecNote', 'Matched by hand to TVmaze show ' + pinned + '.'));
+            var remove = themedButton('Remove TVmaze match');
+            remove.setAttribute('aria-label', 'Remove TVmaze match for ' + series.Name);
+            remove.addEventListener('click', function () { view.saveTvMazeId(series.ItemId, null); });
+            pinRow.appendChild(remove);
+            card.appendChild(pinRow);
+        }
         if (series.Message) card.appendChild(element('div', 'ecNote', series.Message));
         if (series.Error)
             card.appendChild(element('div', 'ecNote', 'Last refresh failed ' + when(series.LastAttempt) + ': ' + series.Error));
@@ -231,6 +285,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         this.lockGeneration = 0;
         this.scanRunning = false;
         this.suggestions = {};
+        this.manual = {};
+        this.manualText = {};
 
         view.querySelector('#ecLock').addEventListener('change', function () { self.changeLock(this.checked); });
 
@@ -462,11 +518,63 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             (item.Imdb && current.CurrentImdb && item.Imdb.toLowerCase() !== current.CurrentImdb.toLowerCase());
         var tvdb = item.NewTvdb || (conflict ? null : current.CurrentTvdb);
         var imdb = item.NewImdb || (conflict ? null : current.CurrentImdb);
-        this.pendingApply = { seriesId: series.ItemId, request: { SeriesId: series.ItemId, Tvdb: item.Tvdb, Imdb: item.Imdb } };
-        this.view.querySelector('#ecApplyText').textContent = series.Name + '\nMatch: ' + item.Title +
+        this.pendingApply = {
+            seriesId: series.ItemId, path: 'ApplyId',
+            request: { SeriesId: series.ItemId, Tvdb: item.Tvdb, Imdb: item.Imdb }
+        };
+        this.showConfirm('Update the ID in Emby?', series.Name + '\nMatch: ' + item.Title +
             (item.Year ? ' (' + item.Year + ')' : '') + ' from ' + item.Source +
-            '\nNow: ' + idText(current.CurrentTvdb, current.CurrentImdb) + '\nAfter: ' + idText(tvdb, imdb);
-        this.view.querySelector('#ecApplyDialog').showModal();
+            '\nNow: ' + idText(current.CurrentTvdb, current.CurrentImdb) + '\nAfter: ' + idText(tvdb, imdb),
+            'Only the TVDB and IMDb IDs of this series change. It is then scanned again. To update its title or artwork too, use Refresh metadata in Emby.',
+            'Update ID');
+    };
+
+    View.prototype.confirmPin = function (series, item, tvMazeId) {
+        this.pendingApply = {
+            seriesId: series.ItemId, path: 'TvMazeId',
+            request: { SeriesId: series.ItemId, TvMazeId: tvMazeId }
+        };
+        this.showConfirm('Use this TVmaze show?', series.Name + '\nShow: ' + item.Title +
+            (item.Year ? ' (' + item.Year + ')' : '') + '\nTVmaze show ID ' + tvMazeId,
+            'EpisodeCompass will compare this series with that TVmaze show, even when Sonarr is configured. Emby\u2019s metadata does not change. You can remove the match later.',
+            'Use this show');
+    };
+
+    View.prototype.showConfirm = function (title, text, note, action) {
+        var view = this.view;
+        view.querySelector('#ecApplyTitle').textContent = title;
+        view.querySelector('#ecApplyText').textContent = text;
+        view.querySelector('#ecApplyNote').textContent = note;
+        view.querySelector('#ecApplyConfirm span').textContent = action;
+        view.querySelector('#ecApplyDialog').showModal();
+    };
+
+    View.prototype.lookUp = function (seriesId) {
+        var self = this;
+        var entered = (this.manualText[seriesId] || '').trim();
+        var match = /^(\d{1,9})$/.exec(entered) || /tvmaze\.com\/shows\/(\d{1,9})/i.exec(entered);
+        var done = function (state) {
+            self.manual[seriesId] = state;
+            self.render(false);
+        };
+        if (!match) return done({ Message: 'Enter the number from the TVmaze page address, such as 82.' });
+        var id = Number(match[1]);
+        done({ loading: 'Looking up the show...' });
+        call('GET', 'TvMaze/' + id).then(function (result) {
+            result.tvMazeId = id;
+            done(result);
+        }, function () { done({ Message: 'The show could not be looked up.' }); });
+    };
+
+    View.prototype.saveTvMazeId = function (seriesId, tvMazeId) {
+        var self = this;
+        this.clearNotice();
+        call('POST', 'TvMazeId', { SeriesId: seriesId, TvMazeId: tvMazeId }).then(function (result) {
+            if (!result.Success) return self.showError(result.Message);
+            self.scanRunning = true;
+            self.notify(result.Message, 'apply', 'success');
+            self.refresh();
+        }, function () { self.showError('The TVmaze match was not changed.'); });
     };
 
     View.prototype.applyId = function () {
@@ -481,19 +589,21 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         };
         var previous = this.suggestions[pending.seriesId];
         this.clearNotice();
-        show({ loading: 'Updating the ID...' });
-        call('POST', 'ApplyId', pending.request).then(function (result) {
+        show({ loading: 'Saving...' });
+        call('POST', pending.path, pending.request).then(function (result) {
             if (!result.Success) {
                 show(previous);
                 return self.showError(result.Message);
             }
             self.scanRunning = true;
+            delete self.manual[pending.seriesId];
+            delete self.manualText[pending.seriesId];
             show({ applied: result.Message });
             self.notify(result.Message, 'apply', 'success');
             self.refresh();
         }, function () {
             show(previous);
-            self.showError('The ID was not updated.');
+            self.showError('The change was not saved.');
         });
     };
 
@@ -583,7 +693,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         view.querySelector('#ecCurrentSeason').checked = !!s.SeriesBadgeCurrentSeasonOnly;
         view.querySelector('#ecContinuingBadge').checked = !!s.ShowContinuingBadge;
         view.querySelector('#ecEndedBadge').checked = !!s.ShowEndedBadge;
-        view.querySelector('#ecVersion').textContent = s.Version ? 'v' + s.Version : '';
+        view.querySelector('#ecVersion').textContent = s.Version ? 'Plugin Version: ' + s.Version : '';
         this.settings = s;
         // After saving, the panel stays as it was so the result message remains visible.
         if (!keepPanel) this.settingsLevel = undefined;
@@ -763,7 +873,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         });
 
         view.querySelector('#ecAttentionOption').textContent = 'Needs attention (' + all.filter(needsAttention).length + ')';
-        var key = JSON.stringify([shown, this.data.HiddenBadges, this.suggestions, this.locked]);
+        var key = JSON.stringify([shown, this.data.HiddenBadges, this.data.TvMazeIds, this.suggestions, this.manual, this.locked]);
         if (!force && key === this.lastRender) return;
         this.lastRender = key;
 
@@ -777,9 +887,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var container = view.querySelector('#ecSeries');
         var open = {};
         container.querySelectorAll('details[open]').forEach(function (d) { open[d.dataset.id] = true; });
+        // Redrawing must not take the cursor out of an ID being typed.
+        var typing = container.contains(document.activeElement) ? document.activeElement.dataset.manual : null;
         container.textContent = '';
         var self = this;
         shown.slice(0, this.limit).forEach(function (s) { container.appendChild(seriesCard(self, s, !!open[s.ItemId])); });
+        var field = typing && container.querySelector('input[data-manual="' + typing + '"]');
+        if (field) field.focus();
         if (!shown.length)
             container.appendChild(element('div', 'ecNote', search ? 'No matching series in this view.' : emptyMessages[all.length ? filter : 'all']));
     };

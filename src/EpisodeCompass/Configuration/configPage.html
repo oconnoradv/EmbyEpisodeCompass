@@ -1,7 +1,15 @@
 <div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/EpisodeCompassJs" data-title="Episode Compass">
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
         <style>
-            .ecCard { border: 1px solid rgba(128,128,128,.35); border-radius: .4em; padding: .8em 1em; margin-bottom: .6em; }
+            .ecCard { border: 2px solid rgba(128,128,128,.35); border-radius: .4em; padding: .8em 1em; margin-bottom: .6em; }
+            .ecToneUpcoming { border-color: #2e7d32; }
+            .ecToneComplete { border-color: #1565c0; }
+            .ecToneAttention { border-color: #e8892c; }
+            .ecToneUnknown { border-color: #d32f2f; }
+            .ecManual { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5em; margin-top: .6em; }
+            .ecManual .ecField { flex: 0 1 24em; }
+            .ecManual > button { margin: 0; }
+            .ecManual > .ecMatch, .ecManual > .ecNote { flex: 1 1 100%; }
             .ecRow { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
             .ecName { font-weight: 600; flex: 1 1 14em; }
             .ecPill { border-radius: 1em; padding: .1em .7em; font-size: .9em; border: 1px solid rgba(128,128,128,.5); white-space: nowrap; }
@@ -47,6 +55,8 @@
             .ecPinned[data-pinned="true"] { position: sticky; top: var(--ec-pin-top, 0px); }
             .ecHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1em; width: 100%; }
             .ecLockRow { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6em; margin-top: .4em; }
+            /* On wide screens the version and lock stay beside the title instead of at the far edge. */
+            .ecHeader, .ecLockRow { max-width: 38rem; }
             .ecLockToggle { position: relative; display: inline-flex; align-items: center; gap: .65em; min-height: 2.75rem; cursor: pointer; font-weight: 600; }
             .ecLockToggle input { position: absolute; opacity: 0; }
             .ecLockTrack { display: flex; align-items: center; box-sizing: border-box; width: 2.5em; height: 1.4em; flex: none; padding: 0 .15em; border: 2px solid currentColor; border-radius: 1em; }
@@ -193,7 +203,7 @@
             <!-- Outside the fieldset so Save can explain why nothing changes while settings are locked. -->
             <div class="ecRow">
                 <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
-                <button is="emby-button" type="button" class="raised" id="ecTest" disabled><span>Test Sonarr connection</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecTest" disabled><span>Test Sonarr connection</span></button>
             </div>
         </form>
         </details>
@@ -202,7 +212,7 @@
             <summary>Scan <span class="ecActivity" id="ecScanBadge" hidden>Scanning</span><span class="ecPanelState" id="ecScanSummary" role="status" aria-live="polite">Loading...</span></summary>
             <div class="ecActions">
                 <button is="emby-button" type="button" class="raised button-submit" id="ecScanAll"><span>Scan all series now</span></button>
-                <button is="emby-button" type="button" class="raised hide" id="ecCancel"><span>Cancel scan</span></button>
+                <button is="emby-button" type="button" class="raised button-submit hide" id="ecCancel"><span>Cancel scan</span></button>
             </div>
             <div class="ecStatus">
                 <div id="ecScanState" role="status" aria-live="polite">Loading...</div>
@@ -210,6 +220,15 @@
                 <div id="ecFailures" class="ecNote"></div>
             </div>
             <div class="ecNote">A scheduled task, <em>Scan TV series availability</em>, also runs daily; change its schedule under Scheduled Tasks.</div>
+        </details>
+
+        <details class="ecPanel">
+            <summary>Support<span class="ecPanelState">Report a problem or request an enhancement</span></summary>
+            <div class="ecActions">
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportBug"><span>Report a problem</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportIdea"><span>Request an enhancement</span></button>
+            </div>
+            <div class="ecNote">You review the text first and submit it on GitHub with your own account. <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyEpisodeCompass/issues" target="_blank" rel="noopener noreferrer">Browse existing issues</a></div>
         </details>
 
         <section class="ecSection" aria-labelledby="ecSeriesTitle">
@@ -231,18 +250,9 @@
                 <label class="ecField"><span>Find</span><input type="search" id="ecSearch" placeholder="Series name" /></label>
             </div>
             <div id="ecSeries"></div>
-            <button is="emby-button" type="button" class="raised hide" id="ecMore"><span>Show more</span></button>
+            <button is="emby-button" type="button" class="raised button-submit hide" id="ecMore"><span>Show more</span></button>
             <div class="ecNote ecAttribution">Episode data from <a is="emby-linkbutton" class="button-link" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> is licensed under <a is="emby-linkbutton" class="button-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</div>
         </section>
-
-        <details class="ecPanel">
-            <summary>Support<span class="ecPanelState">Report a problem or request an enhancement</span></summary>
-            <div class="ecActions">
-                <button is="emby-button" type="button" class="raised" id="ecReportBug"><span>Report a problem</span></button>
-                <button is="emby-button" type="button" class="raised" id="ecReportIdea"><span>Request an enhancement</span></button>
-            </div>
-            <div class="ecNote">You review the text first and submit it on GitHub with your own account. <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyEpisodeCompass/issues" target="_blank" rel="noopener noreferrer">Browse existing issues</a></div>
-        </details>
 
         <dialog class="ecDialog" id="ecReportDialog" aria-labelledby="ecReportTitle">
             <h3 id="ecReportTitle">Report a problem</h3>
@@ -256,17 +266,17 @@
             <div class="ecNote" id="ecReportState" role="status" aria-live="polite"></div>
             <div class="ecActions">
                 <a is="emby-linkbutton" class="raised button-submit hide" id="ecReportOpen" target="_blank" rel="noopener noreferrer"><span>Open GitHub issue</span></a>
-                <button is="emby-button" type="button" class="raised" id="ecReportClose"><span>Close</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportClose"><span>Close</span></button>
             </div>
         </dialog>
 
         <dialog class="ecDialog" id="ecApplyDialog" aria-labelledby="ecApplyTitle">
             <h3 id="ecApplyTitle">Update the ID in Emby?</h3>
             <p id="ecApplyText" style="white-space: pre-line; overflow-wrap: anywhere;"></p>
-            <p class="ecNote">Only the TVDB and IMDb IDs of this series change. It is then scanned again. To update its title or artwork too, use Refresh metadata in Emby.</p>
+            <p class="ecNote" id="ecApplyNote"></p>
             <div class="ecActions">
                 <button is="emby-button" type="button" class="raised button-submit" id="ecApplyConfirm"><span>Update ID</span></button>
-                <button is="emby-button" type="button" class="raised" id="ecApplyCancel"><span>Cancel</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecApplyCancel"><span>Cancel</span></button>
             </div>
         </dialog>
     </div>

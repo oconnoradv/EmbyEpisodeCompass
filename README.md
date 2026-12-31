@@ -90,6 +90,9 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 ## Series that need attention
 
+Series cards are outlined red when the state is **Unknown**, orange when there are unverified episodes, green when
+episodes are upcoming and blue when complete, in that order of priority. Other series keep a plain outline.
+
 Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
 the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**
 looks for a Sonarr series in a folder of the same name, or otherwise searches TVmaze by title. It shows up to three
@@ -99,16 +102,21 @@ Every series has a **View in Emby** link, plus **View in Sonarr** and **View in 
 Suggested matches have the same Sonarr and TVmaze links. All open in a new window. After upgrading, scan once to get the
 links for series already checked against Sonarr.
 
-Check the picture and title, then select **Use this ID** and confirm. This writes the TVDB or IMDb ID to the series in
-Emby (all merged copies) and scans it again. An old ID that conflicts with the chosen match is removed. Nothing else is
-changed; use Emby's **Refresh metadata** to update the title and artwork. You can also set the ID yourself with
-**Identify** or **Edit metadata**.
+Check the picture and title, then select **Save … to Emby** (the button names the source and the IDs) and confirm. This
+writes the TVDB or IMDb ID to the series in Emby (all merged copies) and scans it again. An old ID that conflicts with
+the chosen match is removed. Nothing else is changed; use Emby's **Refresh metadata** to update the title and artwork.
+You can also set the ID yourself with **Identify** or **Edit metadata**.
+
+If no suggestion fits, enter a TVmaze show ID or its page address (`https://www.tvmaze.com/shows/…`), select
+**Look up**, check the show and select **Match to TVmaze show …**. The plugin remembers this choice and compares the
+series with that show, even when Sonarr is configured or the show has no TVDB or IMDb ID. Emby's metadata does not
+change. **Remove TVmaze match** on the series card undoes it, as does saving a suggested ID to Emby.
 
 ## Privacy
 
-Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, if configured). **Suggest an ID** also
-sends that series' title to TVmaze, only when you select it. Your browser then loads the suggested posters directly from
-TVmaze, or from the image host Sonarr links to. There is no telemetry.
+Scanning sends TVDB or IMDb IDs, or a TVmaze ID you chose, to TVmaze (and requests to your Sonarr server, if
+configured). **Suggest an ID** also sends that series' title to TVmaze, only when you select it. Your browser then loads
+the suggested posters directly from TVmaze, or from the image host Sonarr links to. There is no telemetry.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
 settings file, but not against someone who can read both files (including a full server backup), so protect the Emby
