@@ -45,5 +45,6 @@ Not verified:
 
 Known host findings (Emby Server 4.11.0.28), which a plugin cannot fix; keep Emby Server up to date:
 
-- It ships SkiaSharp 2.88.3, which predates the bundled libwebp fix in 2.88.6 (CVE-2023-4863).
+- It ships SkiaSharp 2.88.3, which predates the bundled libwebp fix in 2.88.6 (CVE-2023-4863). The plugin passes only
+  JPEG and PNG files to it; Emby's own image handling is unaffected by this.
 - It bundles .NET 8.0.34. .NET 8 reached end of support on 2026-11-10.

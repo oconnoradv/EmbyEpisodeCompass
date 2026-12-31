@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using SkiaSharp;
 
 namespace EpisodeCompass.Badges
@@ -51,6 +52,14 @@ namespace EpisodeCompass.Badges
 
         public static void Render(string inputFile, string outputFile, BadgeSpec spec)
         {
+            // Emby's SkiaSharp may have a vulnerable WebP decoder (CVE-2023-4863), and it picks the decoder by
+            // content, so only real JPEG and PNG files are passed to it. Others keep their original artwork.
+            if (!IsJpegOrPng(inputFile))
+            {
+                File.Copy(inputFile, outputFile, true);
+                return;
+            }
+
             using (var source = SKBitmap.Decode(inputFile))
             {
                 if (source == null) throw new InvalidDataException("The poster could not be decoded.");
@@ -66,6 +75,16 @@ namespace EpisodeCompass.Badges
                         data.SaveTo(output);
                 }
             }
+        }
+
+        private static bool IsJpegOrPng(string file)
+        {
+            var header = new byte[8];
+            int read;
+            using (var stream = File.OpenRead(file)) read = stream.Read(header, 0, header.Length);
+            var jpeg = read >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+            var png = read == 8 && header.SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+            return jpeg || png;
         }
 
         private static void Draw(SKCanvas canvas, int width, int height, BadgeSpec spec)

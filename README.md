@@ -136,6 +136,8 @@ is pattern based, so read the text before submitting. Issues are public; report 
 
 ## Limitations
 
+- Badges are drawn on JPEG and PNG artwork only. WebP and other formats keep their original artwork, because the
+  WebP decoder in some Emby Server versions has a known vulnerability.
 - Posters in Emby clients that cache artwork may update late.
 - Home rows that show a series backdrop or an episode still (for example Continue Watching for a series with no Thumb
   image) have no badge.

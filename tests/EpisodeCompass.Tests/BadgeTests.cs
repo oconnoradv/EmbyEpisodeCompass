@@ -119,4 +119,26 @@ public class BadgeTests
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    [Fact]
+    public void WebPIsCopiedWithoutBeingDecodedWhateverItsFileName()
+    {
+        var folder = Directory.CreateTempSubdirectory("episodecompass").FullName;
+        try
+        {
+            var input = Path.Combine(folder, "poster.jpg");
+            var output = Path.Combine(folder, "enhanced.jpg");
+            using (var bitmap = new SKBitmap(40, 60))
+            {
+                bitmap.Erase(SKColors.Gray);
+                using var data = bitmap.Encode(SKEncodedImageFormat.Webp, 90);
+                File.WriteAllBytes(input, data.ToArray());
+            }
+
+            BadgeRenderer.Render(input, output, new BadgeSpec { Missing = 3 });
+
+            Assert.Equal(File.ReadAllBytes(input), File.ReadAllBytes(output));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
