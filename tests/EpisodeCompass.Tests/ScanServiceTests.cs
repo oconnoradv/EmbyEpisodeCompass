@@ -269,6 +269,41 @@ public class ScanServiceTests : IDisposable
         Assert.Equal(("TVmaze", "New", "tt0000002"), (fromTvMaze.Source, fromTvMaze.Title, fromTvMaze.Imdb));
     }
 
+    [Fact]
+    public async Task SuggestionsCarryPublicPostersAndOnlyOfferChanges()
+    {
+        using var sonarrClient = new SonarrClient("http://sonarr.test", "test-key", new HttpClient(sonarr));
+        var client = new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask);
+        sonarr.On("/api/v3/series",
+            """
+            [{"id":5,"tvdbId":100,"title":"In Sonarr","path":"/tv/Show","images":[
+              {"coverType":"banner","remoteUrl":"https://images.test/banner.jpg"},
+              {"coverType":"poster","url":"/MediaCover/5/poster.jpg","remoteUrl":"https://images.test/poster.jpg"}]}]
+            """);
+        tvMaze.On("/search/shows?q=Show",
+            """
+            [{"show":{"name":"Right","externals":{"thetvdb":200,"imdb":null},"image":{"medium":"http://images.test/plain.jpg"}}},
+             {"show":{"name":"Other","externals":{"thetvdb":300,"imdb":null},"image":null}}]
+            """);
+        var local = new LocalSeries { Name = "Show", Folder = "Show", Ids = new ExternalIds("999", "tt0000009") };
+
+        var replace = Assert.Single(await IdSuggester.FindAsync(local, sonarrClient, client, CancellationToken.None));
+        Assert.Equal("https://images.test/poster.jpg", replace.ImageUrl);
+        // The old IMDb ID belonged to the wrong show, so it is not kept.
+        Assert.Equal((100, (string)null), (replace.NewTvdb, replace.NewImdb));
+
+        // A source that agrees with Emby's ID means there is nothing to change.
+        local.Ids = new ExternalIds("100", null);
+        Assert.Empty(await IdSuggester.FindAsync(local, sonarrClient, client, CancellationToken.None));
+        local.Ids = new ExternalIds("200", null);
+        Assert.Empty(await IdSuggester.FindAsync(local, null, client, CancellationToken.None));
+
+        local.Ids = new ExternalIds(null, null);
+        var found = await IdSuggester.FindAsync(local, null, client, CancellationToken.None);
+        Assert.All(found, s => Assert.Null(s.ImageUrl));
+        Assert.Equal(new int?[] { 200, 300 }, found.Select(s => s.NewTvdb));
+    }
+
     [Theory]
     [InlineData("ftp://host")]
     [InlineData("http://user:pass@host")]
@@ -294,6 +329,7 @@ public class ScanServiceTests : IDisposable
             return items.Select(i => i.Series).ToList();
         }
         public IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series) => items.Single(i => i.Series == series).Episodes;
+        public void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids) { }
     }
 
     private sealed class FakeHttp : HttpMessageHandler

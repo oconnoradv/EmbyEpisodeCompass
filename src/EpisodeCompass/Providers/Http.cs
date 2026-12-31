@@ -77,6 +77,11 @@ namespace EpisodeCompass.Providers
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
             value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+        /// <summary>Only https addresses without credentials are handed to the browser.</summary>
+        public static string ImageUrl(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0
+                ? uri.AbsoluteUri : null;
+
         public static int? Number(JsonElement element, string name) =>
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
             value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : (int?)null;

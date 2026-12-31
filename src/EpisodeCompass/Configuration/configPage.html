@@ -12,7 +12,13 @@
             .ecNote { opacity: .75; font-size: .9em; margin-top: .3em; overflow-wrap: anywhere; }
             .ecSeasons { margin-top: .5em; }
             .ecToggle { display: inline-flex; align-items: center; gap: .35em; font-size: .9em; cursor: pointer; }
-            .ecSuggest { margin-top: .5em; }
+            .ecSuggest { margin-top: .6em; }
+            .ecSuggest > button { margin: 0; }
+            .ecMatch { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .8em; margin-top: .6em; padding: .7em; border: 1px solid #80808060; border-radius: .4em; background: #80808018; }
+            .ecPoster { width: 68px; min-height: 100px; flex: none; object-fit: cover; border-radius: .3em; background: #80808030; }
+            .ecNoPoster { display: flex; align-items: center; justify-content: center; text-align: center; font-size: .8em; }
+            .ecMatchText { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+            .ecMatchText button { margin: .5em 0 0; }
             .ecSeason { display: flex; flex-wrap: wrap; gap: .5em; padding: .25em 0; }
             .ecSeason > span:first-child { min-width: 7em; }
             .ecProgress { width: 100%; margin-top: .5em; }
@@ -178,12 +184,13 @@
                 <input is="emby-checkbox" type="checkbox" id="ecEndedBadge" />
                 <span>Show an Ended badge on series posters</span>
             </label>
+            </fieldset>
             <div id="ecSettingsState" role="status" aria-live="polite" class="ecNote"></div>
+            <!-- Outside the fieldset so Save can explain why nothing changes while settings are locked. -->
             <div class="ecRow">
                 <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
-                <button is="emby-button" type="button" class="raised" id="ecTest"><span>Test Sonarr connection</span></button>
+                <button is="emby-button" type="button" class="raised" id="ecTest" disabled><span>Test Sonarr connection</span></button>
             </div>
-            </fieldset>
         </form>
         </details>
 
@@ -246,6 +253,16 @@
             <div class="ecActions">
                 <a is="emby-linkbutton" class="raised button-submit hide" id="ecReportOpen" target="_blank" rel="noopener noreferrer"><span>Open GitHub issue</span></a>
                 <button is="emby-button" type="button" class="raised" id="ecReportClose"><span>Close</span></button>
+            </div>
+        </dialog>
+
+        <dialog class="ecDialog" id="ecApplyDialog" aria-labelledby="ecApplyTitle">
+            <h3 id="ecApplyTitle">Update the ID in Emby?</h3>
+            <p id="ecApplyText" style="white-space: pre-line; overflow-wrap: anywhere;"></p>
+            <p class="ecNote">Only the TVDB and IMDb IDs of this series change. It is then scanned again. To update its title or artwork too, use Refresh metadata in Emby.</p>
+            <div class="ecActions">
+                <button is="emby-button" type="button" class="raised button-submit" id="ecApplyConfirm"><span>Update ID</span></button>
+                <button is="emby-button" type="button" class="raised" id="ecApplyCancel"><span>Cancel</span></button>
             </div>
         </dialog>
     </div>

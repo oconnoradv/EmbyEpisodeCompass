@@ -48,7 +48,8 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Continuing badge | On by default. Shown on series posters only, when the source says the show is continuing. |
 | Ended badge | Off by default. Shown on series posters only, when the source says the show has ended. |
 
-Saving locks the settings; use the **Settings** switch to unlock them. Starting a scan also locks them. When a saved
+Saving locks the settings; use the **Settings** switch to unlock them. **Save** while locked changes nothing and says
+so. Starting a scan also locks them. When a saved
 change needs a new scan (Sonarr URL, specials, or a replaced Sonarr key after failures), the **Scan** section opens and
 turns orange until a full scan finishes.
 
@@ -87,14 +88,20 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 ## Series that need attention
 
 Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
-the reason and a link to the item in Emby. For a series that could not be matched, **Suggest an ID** looks for a Sonarr
-series in a folder of the same name, then searches TVmaze by title. Suggestions are only shown: check one, set the ID in
-Emby (**Identify** or **Edit metadata**), then scan the series.
+the reason and a link to the item in Emby. For a series that could not be matched or is **Unknown**, **Suggest an ID**
+looks for a Sonarr series in a folder of the same name, or otherwise searches TVmaze by title. It shows up to three
+matches that would change the ID, each with its poster when the source has one.
+
+Check the picture and title, then select **Use this ID** and confirm. This writes the TVDB or IMDb ID to the series in
+Emby (all merged copies) and scans it again. An old ID that conflicts with the chosen match is removed. Nothing else is
+changed; use Emby's **Refresh metadata** to update the title and artwork. You can also set the ID yourself with
+**Identify** or **Edit metadata**.
 
 ## Privacy
 
 Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, if configured). **Suggest an ID** also
-sends that series' title to TVmaze, only when you select it. There is no telemetry.
+sends that series' title to TVmaze, only when you select it. Your browser then loads the suggested posters directly from
+TVmaze, or from the image host Sonarr links to. There is no telemetry.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
 settings file, but not against someone who can read both files (including a full server backup), so protect the Emby

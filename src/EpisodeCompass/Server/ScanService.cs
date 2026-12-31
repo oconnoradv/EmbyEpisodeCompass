@@ -14,7 +14,7 @@ namespace EpisodeCompass.Server
         public string ItemId { get; set; }
         public List<string> ItemIds { get; set; } = new List<string>();
         public string Name { get; set; }
-        public ExternalIds Ids { get; set; }
+        public ExternalIds Ids { get; set; } = new ExternalIds(null, null);
         /// <summary>Name of the series folder on disk, and the year; used only to suggest missing IDs.</summary>
         public string Folder { get; set; }
         public int? Year { get; set; }
@@ -24,6 +24,8 @@ namespace EpisodeCompass.Server
     {
         IReadOnlyList<LocalSeries> GetSeries();
         IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series);
+        /// <summary>Sets the TVDB and IMDb IDs of these series items; a null ID is removed.</summary>
+        void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids);
     }
 
     public enum JobState { Idle, Running, Completed, Failed, Cancelled }

@@ -50,6 +50,16 @@ namespace EpisodeCompass.Server
         public bool Success { get; set; }
         public string Message { get; set; }
         public List<SeriesSuggestion> Items { get; set; }
+        public int? CurrentTvdb { get; set; }
+        public string CurrentImdb { get; set; }
+    }
+
+    [Route("/EpisodeCompass/ApplyId", "POST")]
+    public class ApplyId : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        public int? Tvdb { get; set; }
+        public string Imdb { get; set; }
     }
 
     [Route("/EpisodeCompass/SettingsLock", "POST")]
@@ -233,13 +243,35 @@ namespace EpisodeCompass.Server
                 {
                     var items = await IdSuggester.FindAsync(series, sonarr, Plugin.TvMaze, CancellationToken.None)
                         .ConfigureAwait(false);
-                    return new SuggestionsDto { Success = true, Items = items.ToList() };
+                    return new SuggestionsDto
+                    {
+                        Success = true, Items = items.ToList(),
+                        CurrentTvdb = series.Ids.Tvdb, CurrentImdb = series.Ids.Imdb
+                    };
                 }
             }
             catch (ProviderException error)
             {
                 return new SuggestionsDto { Message = error.Message };
             }
+        }
+
+        public object Post(ApplyId request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            var chosen = new ExternalIds(request.Tvdb?.ToString(), request.Imdb);
+            if (!chosen.Any) return new MessageDto { Message = "No valid TVDB or IMDb ID was chosen." };
+            if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
+
+            Plugin.Library.SetProviderIds(series.ItemIds, series.Ids.With(chosen));
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = "The ID was updated in Emby. " +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
         }
 
         public object Post(SetSettingsLock request) =>

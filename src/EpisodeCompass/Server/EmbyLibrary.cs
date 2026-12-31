@@ -78,6 +78,24 @@ namespace EpisodeCompass.Server
                 }).ToList();
         }
 
+        public void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids)
+        {
+            foreach (var itemId in itemIds)
+            {
+                var item = libraryManager.GetItemById(long.Parse(itemId)) as Series;
+                if (item == null) continue;
+                Set(item, MetadataProviders.Tvdb, ids.Tvdb?.ToString());
+                Set(item, MetadataProviders.Imdb, ids.Imdb);
+                item.UpdateToRepository(ItemUpdateType.MetadataEdit);
+            }
+        }
+
+        private static void Set(BaseItem item, MetadataProviders provider, string value)
+        {
+            if (value == null) item.ProviderIds.Remove(provider.ToString());
+            else item.SetProviderId(provider, value);
+        }
+
         public static string Id(BaseItem item) => item.InternalId.ToString();
     }
 }

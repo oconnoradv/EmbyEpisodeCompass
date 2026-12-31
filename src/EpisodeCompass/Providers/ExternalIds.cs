@@ -11,6 +11,11 @@ namespace EpisodeCompass.Providers
         public int? Year { get; set; }
         public int? Tvdb { get; set; }
         public string Imdb { get; set; }
+        /// <summary>Public https poster, or null.</summary>
+        public string ImageUrl { get; set; }
+        /// <summary>What the series would hold if this suggestion were applied.</summary>
+        public int? NewTvdb { get; set; }
+        public string NewImdb { get; set; }
     }
 
     public sealed class ExternalIds
@@ -34,5 +39,16 @@ namespace EpisodeCompass.Providers
         public bool Conflicts(ExternalIds other) =>
             (Tvdb.HasValue && other.Tvdb.HasValue && Tvdb != other.Tvdb) ||
             (Imdb != null && other.Imdb != null && Imdb != other.Imdb);
+
+        /// <summary>
+        /// The IDs after taking the chosen ones. When they name a different show, an old ID they do not
+        /// replace is dropped so it cannot contradict them.
+        /// </summary>
+        public ExternalIds With(ExternalIds chosen)
+        {
+            var different = Conflicts(chosen);
+            return new ExternalIds((chosen.Tvdb ?? (different ? null : Tvdb))?.ToString(),
+                chosen.Imdb ?? (different ? null : Imdb));
+        }
     }
 }

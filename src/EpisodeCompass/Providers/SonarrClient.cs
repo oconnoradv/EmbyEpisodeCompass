@@ -23,6 +23,7 @@ namespace EpisodeCompass.Providers
             public string Title;
             public int? Year;
             public string Folder;
+            public string ImageUrl;
         }
 
         private readonly HttpClient client;
@@ -82,7 +83,8 @@ namespace EpisodeCompass.Providers
                         Status = MapStatus(Http.Text(item, "status")),
                         Title = Http.Text(item, "title"),
                         Year = Http.Number(item, "year") > 0 ? Http.Number(item, "year") : null,
-                        Folder = FolderName(Http.Text(item, "path"))
+                        Folder = FolderName(Http.Text(item, "path")),
+                        ImageUrl = Poster(item)
                     });
                 }
                 series = list;
@@ -97,8 +99,17 @@ namespace EpisodeCompass.Providers
             return series.Where(s => s.Ids.Any && string.Equals(s.Folder, folder, StringComparison.OrdinalIgnoreCase))
                 .Select(s => new SeriesSuggestion
                 {
-                    Source = ProviderName, Title = s.Title, Year = s.Year, Tvdb = s.Ids.Tvdb, Imdb = s.Ids.Imdb
+                    Source = ProviderName, Title = s.Title, Year = s.Year, Tvdb = s.Ids.Tvdb, Imdb = s.Ids.Imdb,
+                    ImageUrl = s.ImageUrl
                 }).ToList();
+        }
+
+        // The public remote address, never Sonarr's own cover URL, which would need the API key.
+        private static string Poster(JsonElement series)
+        {
+            if (!series.TryGetProperty("images", out var images) || images.ValueKind != JsonValueKind.Array) return null;
+            return images.EnumerateArray().Where(i => Http.Text(i, "coverType") == "poster")
+                .Select(i => Http.ImageUrl(Http.Text(i, "remoteUrl"))).FirstOrDefault(u => u != null);
         }
 
         /// <summary>The last segment of a Windows or Unix path.</summary>
