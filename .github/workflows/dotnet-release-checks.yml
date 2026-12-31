@@ -29,7 +29,7 @@ jobs:
           ./automation/tests/dotnet-audit.tests.ps1
       - name: Check supported SDK and target frameworks
         shell: pwsh
-        run: ./automation/dotnet-support.ps1 -Project tests/EpisodeCompass.Tests/        EpisodeCompass.Tests.csproj -HostRuntimeChannel 8.0
+        run: ./automation/dotnet-support.ps1 -Project tests/EpisodeCompass.Tests/EpisodeCompass.Tests.csproj -HostRuntimeChannel 8.0
       - name: Restore and audit direct and transitive NuGet dependencies
         shell: pwsh
         run: ./automation/dotnet-audit.ps1 -Project tests/EpisodeCompass.Tests/EpisodeCompass.Tests.csproj -NuGetConfig NuGet.Config
