@@ -13,6 +13,10 @@ namespace EpisodeCompass.Providers
         public string Imdb { get; set; }
         /// <summary>Public https poster, or null.</summary>
         public string ImageUrl { get; set; }
+        /// <summary>The show's TVmaze page, or null.</summary>
+        public string SourceUrl { get; set; }
+        /// <summary>The last part of the series page address in Sonarr, or null when Sonarr does not have it.</summary>
+        public string SonarrSlug { get; set; }
         /// <summary>What the series would hold if this suggestion were applied.</summary>
         public int? NewTvdb { get; set; }
         public string NewImdb { get; set; }

@@ -117,6 +117,7 @@ namespace EpisodeCompass.Providers
                         Year = Http.Date(show, "premiered")?.Year,
                         Tvdb = ids.Tvdb,
                         Imdb = ids.Imdb,
+                        SourceUrl = Http.Text(show, "url"),
                         ImageUrl = Http.ImageUrl(show.TryGetProperty("image", out var image) ? Http.Text(image, "medium") : null)
                     });
                 }

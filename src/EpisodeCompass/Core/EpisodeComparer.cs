@@ -19,6 +19,7 @@ namespace EpisodeCompass.Core
         {
             result.Source = expected.Source;
             result.SourceUrl = expected.SourceUrl;
+            result.SonarrSlug = expected.SonarrSlug;
             result.Airing = expected.Status;
             result.Seasons = new List<SeasonResult>();
             result.Message = null;

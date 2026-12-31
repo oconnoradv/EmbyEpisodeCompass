@@ -49,7 +49,8 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Ended badge | Off by default. Shown on series posters only, when the source says the show has ended. |
 
 Saving locks the settings; use the **Settings** switch to unlock them. **Save** while locked changes nothing and says
-so. Starting a scan also locks them. When a saved
+so. Messages such as this, save results and errors appear in a highlighted box beside the switch. Starting a scan also
+locks them. When a saved
 change needs a new scan (Sonarr URL, specials, or a replaced Sonarr key after failures), the **Scan** section opens and
 turns orange until a full scan finishes.
 
@@ -88,9 +89,13 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 ## Series that need attention
 
 Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
-the reason and a link to the item in Emby. For a series that could not be matched or is **Unknown**, **Suggest an ID**
+the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**
 looks for a Sonarr series in a folder of the same name, or otherwise searches TVmaze by title. It shows up to three
 matches that would change the ID, each with its poster when the source has one.
+
+Every series has a **View in Emby** link, plus **View in Sonarr** and **View in TVmaze** when those sources have it.
+Suggested matches have the same Sonarr and TVmaze links. All open in a new window. After upgrading, scan once to get the
+links for series already checked against Sonarr.
 
 Check the picture and title, then select **Use this ID** and confirm. This writes the TVDB or IMDb ID to the series in
 Emby (all merged copies) and scans it again. An old ID that conflicts with the chosen match is removed. Nothing else is

@@ -62,8 +62,13 @@
             .ecLockHelp summary { cursor: pointer; list-style: none; }
             .ecLockHelp summary::-webkit-details-marker { display: none; }
             .ecLockHelp p { position: absolute; z-index: 4; right: 0; width: min(19rem, calc(100vw - 3rem)); box-sizing: border-box; margin: .4em 0 0; padding: .7em; border: 1px solid currentColor; border-radius: .4em; font-weight: normal; font-size: .9em; background: hsl(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%)); }
-            .ecLockNote { margin: 0; text-align: right; font-size: .9em; }
+            .ecNotice { flex: 1 1 18rem; min-width: 0; box-sizing: border-box; margin: 0; padding: .6em .8em; border: 2px solid #e5b637; border-radius: .5em; background: #e5b63733; overflow-wrap: anywhere; }
+            .ecNotice[data-level="success"] { border-color: #52a65b; background: #52a65b26; }
+            .ecNotice[hidden] { display: none; }
             .ecFields { border: 0; margin: 0; padding: 0; min-width: 0; }
+            .ecLinks { display: flex; flex-wrap: wrap; gap: 1.2em; margin: .3em 0; }
+            .ecLinks:empty { display: none; }
+            .ecLinks a { color: inherit; font-weight: 600; text-decoration: underline; }
             @media (forced-colors: active) { .ecLockTrack::before { forced-color-adjust: none; } }
             .ecBrand { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; min-width: 0; max-width: 100%; }
             .ecBrand h2 { margin: 0; }
@@ -130,9 +135,10 @@
         </header>
         <div class="ecPinned" id="ecPinned">
         <div class="ecLockRow">
+            <p class="ecNotice" id="ecNotice" role="status" aria-live="polite" hidden></p>
             <label class="ecLockToggle">
                 <span>Settings</span>
-                <input type="checkbox" role="switch" id="ecLock" aria-label="Lock settings" aria-describedby="ecLockNote" checked disabled />
+                <input type="checkbox" role="switch" id="ecLock" aria-label="Lock settings" aria-describedby="ecNotice" checked disabled />
                 <span class="ecLockTrack" aria-hidden="true"></span>
                 <span class="ecLockState" id="ecLockState" aria-hidden="true">Checking</span>
             </label>
@@ -141,7 +147,6 @@
                 <p>Unlock to change settings. Until they are first saved, settings open unlocked. After that they lock when this page opens and after saving. They cannot be changed while a scan is running. Scans can be started while locked.</p>
             </details>
         </div>
-        <p class="ecLockNote" id="ecLockNote" role="status" aria-live="polite" hidden></p>
         </div>
 
         <details class="ecPanel" id="ecPanel" open>
@@ -185,7 +190,6 @@
                 <span>Show an Ended badge on series posters</span>
             </label>
             </fieldset>
-            <div id="ecSettingsState" role="status" aria-live="polite" class="ecNote"></div>
             <!-- Outside the fieldset so Save can explain why nothing changes while settings are locked. -->
             <div class="ecRow">
                 <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>

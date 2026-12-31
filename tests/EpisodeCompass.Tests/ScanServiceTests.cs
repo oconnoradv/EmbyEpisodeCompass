@@ -125,11 +125,13 @@ public class ScanServiceTests : IDisposable
     {
         UseSonarr();
         library.Add("1", "Show", "100", null, (1, 1));
-        sonarr.On("/base/api/v3/series", """[{"id":5,"tvdbId":100,"imdbId":"tt1","status":"continuing"}]""");
+        sonarr.On("/base/api/v3/series",
+            """[{"id":5,"tvdbId":100,"imdbId":"tt1","status":"continuing","titleSlug":"show","tvMazeId":42}]""");
         sonarr.On("/base/api/v3/episode?seriesId=5",
             """[{"seasonNumber":1,"episodeNumber":1,"airDateUtc":"2020-01-01T00:00:00Z"},{"seasonNumber":1,"episodeNumber":2,"airDateUtc":"2999-01-01T00:00:00Z"}]""");
         var result = await Scan();
         Assert.Equal("Sonarr", result.Source);
+        Assert.Equal(("show", "https://www.tvmaze.com/shows/42"), (result.SonarrSlug, result.SourceUrl));
         Assert.Equal(CompletionState.UpToDate, result.State);
         Assert.Equal(1, result.Upcoming);
         Assert.Empty(tvMaze.Requests);

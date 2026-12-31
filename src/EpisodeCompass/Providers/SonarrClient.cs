@@ -24,6 +24,8 @@ namespace EpisodeCompass.Providers
             public int? Year;
             public string Folder;
             public string ImageUrl;
+            public string Slug;
+            public string TvMazeUrl;
         }
 
         private readonly HttpClient client;
@@ -84,7 +86,10 @@ namespace EpisodeCompass.Providers
                         Title = Http.Text(item, "title"),
                         Year = Http.Number(item, "year") > 0 ? Http.Number(item, "year") : null,
                         Folder = FolderName(Http.Text(item, "path")),
-                        ImageUrl = Poster(item)
+                        ImageUrl = Poster(item),
+                        Slug = Http.Text(item, "titleSlug"),
+                        TvMazeUrl = Http.Number(item, "tvMazeId") > 0
+                            ? "https://www.tvmaze.com/shows/" + Http.Number(item, "tvMazeId") : null
                     });
                 }
                 series = list;
@@ -100,7 +105,7 @@ namespace EpisodeCompass.Providers
                 .Select(s => new SeriesSuggestion
                 {
                     Source = ProviderName, Title = s.Title, Year = s.Year, Tvdb = s.Ids.Tvdb, Imdb = s.Ids.Imdb,
-                    ImageUrl = s.ImageUrl
+                    ImageUrl = s.ImageUrl, SourceUrl = s.TvMazeUrl, SonarrSlug = s.Slug
                 }).ToList();
         }
 
@@ -126,7 +131,10 @@ namespace EpisodeCompass.Providers
                 throw new AmbiguousMatchException("Sonarr's TVDB/IMDb IDs for this series are ambiguous or contradict Emby's.");
 
             var match = matches[0];
-            var result = new ExpectedSeries { Source = ProviderName, Status = match.Status };
+            var result = new ExpectedSeries
+            {
+                Source = ProviderName, Status = match.Status, SourceUrl = match.TvMazeUrl, SonarrSlug = match.Slug
+            };
             using (var document = await GetJsonAsync("api/v3/episode?seriesId=" + match.Id, token).ConfigureAwait(false))
             {
                 if (document.RootElement.ValueKind != JsonValueKind.Array)

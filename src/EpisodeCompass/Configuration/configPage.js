@@ -110,6 +110,23 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         return image;
     }
 
+    function newWindowLink(text, href, name) {
+        var link = element('a', 'button-link', text);
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.setAttribute('aria-label', text + ': ' + name + ' (opens in a new window)');
+        return link;
+    }
+
+    function addSourceLinks(links, view, item, name) {
+        var sonarr = ((view.settings && view.settings.SonarrUrl) || '').replace(/\/+$/, '');
+        if (item.SonarrSlug && /^https?:\/\//i.test(sonarr))
+            links.appendChild(newWindowLink('View in Sonarr', sonarr + '/series/' + encodeURIComponent(item.SonarrSlug), name));
+        if (item.SourceUrl && /^https:\/\/www\.tvmaze\.com\//.test(item.SourceUrl))
+            links.appendChild(newWindowLink('View in TVmaze', item.SourceUrl, name));
+    }
+
     function matchRow(view, series, current, item) {
         var row = element('div', 'ecMatch');
         row.appendChild(poster(item));
@@ -118,6 +135,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         text.appendChild(element('div', '', 'From ' + item.Source + ': ' + idText(item.Tvdb, item.Imdb)));
         if (current.CurrentTvdb || current.CurrentImdb)
             text.appendChild(element('div', '', 'Emby now has: ' + idText(current.CurrentTvdb, current.CurrentImdb)));
+        var links = element('div', 'ecLinks');
+        addSourceLinks(links, view, item, item.Title);
+        text.appendChild(links);
         var use = themedButton('Use this ID', 'button-submit');
         use.setAttribute('aria-label', 'Use the ID of ' + item.Title + ' for ' + series.Name);
         use.addEventListener('click', function () { view.confirmApply(series, current, item); });
@@ -174,24 +194,18 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var details = [];
         if (series.Source) details.push(airingLabels[series.Airing] || series.Airing, 'Source: ' + series.Source);
         if (series.LastSuccess) details.push('Checked ' + when(series.LastSuccess));
-        var meta = element('div', 'ecNote', details.join(' \u00B7 '));
-        if (series.SourceUrl && /^https:\/\/www\.tvmaze\.com\//.test(series.SourceUrl)) {
-            var link = element('a', 'button-link', ' View on TVmaze');
-            link.href = series.SourceUrl;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            meta.appendChild(link);
-        }
-        card.appendChild(meta);
+        card.appendChild(element('div', 'ecNote', details.join(' \u00B7 ')));
+        var links = element('div', 'ecLinks');
+        links.appendChild(newWindowLink('View in Emby', location.href.split('#')[0] + '#!/item?id=' +
+            encodeURIComponent(series.ItemId) + '&serverId=' + encodeURIComponent(ApiClient.serverId()), series.Name));
+        addSourceLinks(links, view, series, series.Name);
+        card.appendChild(links);
         if (series.Message) card.appendChild(element('div', 'ecNote', series.Message));
         if (series.Error)
             card.appendChild(element('div', 'ecNote', 'Last refresh failed ' + when(series.LastAttempt) + ': ' + series.Error));
         if (needsAttention(series)) {
             if (!series.Message && !series.Error)
                 card.appendChild(element('div', 'ecNote', 'No reason recorded; scan this series to get one.'));
-            var itemLink = element('a', 'button-link ecNote', 'Open in Emby');
-            itemLink.href = '#!/item?id=' + encodeURIComponent(series.ItemId) + '&serverId=' + encodeURIComponent(ApiClient.serverId());
-            card.appendChild(itemLink);
             if (!series.Source || series.State === 'Unknown') card.appendChild(suggestionBlock(view, series));
         }
 
@@ -312,6 +326,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         BaseView.prototype.onResume.apply(this, arguments);
         this.active = true;
         this.scanLevel = undefined;
+        this.clearNotice();
         this.watchPinned();
         var self = this;
         this.loadSettings().then(function () { self.refresh(); });
@@ -331,8 +346,29 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         if (BaseView.prototype.onPause) BaseView.prototype.onPause.apply(this, arguments);
     };
 
+    // One message at a time beside the lock switch; source says what may clear it.
+    View.prototype.notify = function (text, source, level) {
+        this.notice = text ? { text: text, source: source, level: level || 'warning' } : null;
+        this.renderNotice();
+    };
+
+    View.prototype.clearNotice = function (source) {
+        if (this.notice && (!source || this.notice.source === source)) this.notify('');
+    };
+
+    View.prototype.renderNotice = function () {
+        var node = this.view.querySelector('#ecNotice');
+        var text = this.notice ? this.notice.text
+            : this.scanRunning ? 'Settings cannot be changed while a scan is running.' : '';
+        var level = this.notice ? this.notice.level : 'warning';
+        node.hidden = !text;
+        node.dataset.level = level;
+        // Unchanged text is left alone so screen readers do not announce it again on every refresh.
+        if (node.textContent !== text) node.textContent = text;
+    };
+
     View.prototype.showError = function (message) {
-        this.view.querySelector('#ecScanState').textContent = message;
+        this.notify(message, 'error');
     };
 
     View.prototype.loadSettings = function () {
@@ -390,19 +426,14 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         state.dataset.lockState = !known || this.lockChanging ? '' : this.locked ? 'locked' : 'unlocked';
         view.querySelector('#ecFields').disabled = this.locked !== false || this.lockChanging;
         view.querySelector('#ecTest').disabled = this.locked !== false || this.lockChanging;
-        var notice = view.querySelector('#ecSettingsState');
-        if (this.locked === false && notice.dataset.lockNotice) {
-            delete notice.dataset.lockNotice;
-            notice.textContent = '';
-        }
-        var note = view.querySelector('#ecLockNote');
-        note.textContent = this.scanRunning ? 'Settings cannot be changed while a scan is running.' : '';
-        note.hidden = !this.scanRunning;
+        if (this.locked === false) this.clearNotice('lock');
+        this.renderNotice();
         this.render(false);
     };
 
     View.prototype.setBadge = function (seriesId, season, show) {
         var self = this;
+        this.clearNotice();
         var failed = function (message) {
             self.showError(message);
             self.render(true);
@@ -449,6 +480,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             self.render(false);
         };
         var previous = this.suggestions[pending.seriesId];
+        this.clearNotice();
         show({ loading: 'Updating the ID...' });
         call('POST', 'ApplyId', pending.request).then(function (result) {
             if (!result.Success) {
@@ -457,6 +489,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             }
             self.scanRunning = true;
             show({ applied: result.Message });
+            self.notify(result.Message, 'apply', 'success');
             self.refresh();
         }, function () {
             show(previous);
@@ -562,14 +595,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     View.prototype.save = function () {
         var self = this;
         var view = this.view;
-        var state = view.querySelector('#ecSettingsState');
         if (this.locked !== false || this.lockChanging) {
-            state.dataset.lockNotice = 'true';
-            state.textContent = this.scanRunning ? 'Settings cannot be changed while a scan is running.'
-                : 'Settings are locked. Turn off the lock switch to make changes.';
+            this.notify(this.scanRunning ? 'Settings cannot be changed while a scan is running.'
+                : 'Settings are locked. Turn off the lock switch to make changes.', 'lock');
             return;
         }
-        delete state.dataset.lockNotice;
+        this.clearNotice();
         loading.show();
         call('POST', 'Settings', {
             SonarrUrl: view.querySelector('#ecSonarrUrl').value,
@@ -584,13 +615,13 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         }).then(function (s) {
             loading.hide();
             self.showSettings(s, true);
-            state.textContent = s.ScanNeeded ? 'Saved. Run a scan to apply the changes.' : 'Saved.';
-            self.scanNeededSaved = s.ScanNeeded;
+            if (s.ScanNeeded) self.notify('Saved. Run a scan to apply the changes.', 'scanNeeded');
+            else self.notify('Saved.', 'saved', 'success');
             if (s.ScanNeeded) view.querySelector('#ecScanPanel').open = true;
             self.refresh();
         }, function () {
             loading.hide();
-            state.textContent = 'Settings were not saved. Unlock settings and check that the Sonarr URL is a valid http or https address.';
+            self.showError('Settings were not saved. Unlock settings and check that the Sonarr URL is a valid http or https address.');
             self.checkGeneration = (self.checkGeneration || 0) + 1;
             self.setPanel('error', 'Settings were not saved.');
         });
@@ -599,24 +630,24 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     View.prototype.test = function () {
         var self = this;
         var view = this.view;
-        var state = view.querySelector('#ecSettingsState');
-        state.textContent = 'Testing...';
+        this.notify('Testing...', 'test');
         var entered = {
             SonarrUrl: view.querySelector('#ecSonarrUrl').value.trim(),
             SonarrApiKey: view.querySelector('#ecSonarrKey').value
         };
         call('POST', 'TestSonarr', entered).then(function (result) {
-            state.textContent = result.Message;
+            self.notify(result.Message, 'test', result.Success ? 'success' : 'warning');
             // The border reflects the saved settings; unsaved entries only highlight their fields.
             if (self.settings && entered.SonarrUrl === self.settings.SonarrUrl && !entered.SonarrApiKey) self.checkSettings();
             else self.markInvalid(result.Success ? [] : ['#ecSonarrUrl', '#ecSonarrKey']);
         }, function () {
-            state.textContent = 'The connection test failed.';
+            self.showError('The connection test failed.');
         });
     };
 
     View.prototype.start = function (path) {
         var self = this;
+        this.clearNotice();
         call('POST', path).then(function (result) {
             if (!result.Success) self.showError(result.Message);
             self.refresh();
@@ -630,10 +661,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var generation = this.lockGeneration;
         call('GET', 'Status').then(function (data) {
             self.data = data;
-            if (self.scanNeededSaved && !data.ScanNeeded) {
-                self.scanNeededSaved = false;
-                self.view.querySelector('#ecSettingsState').textContent = '';
-            }
+            self.clearNotice('status');
+            if (!data.ScanNeeded) self.clearNotice('scanNeeded');
             // A finished scan is a good time to notice that Sonarr stopped working.
             if (self.scanRunning && data.Scan.State !== 'Running') {
                 self.checkSettings();
@@ -649,7 +678,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             self.render(false);
             if (self.active) self.timer = setTimeout(function () { self.refresh(); }, data.Scan.State === 'Running' ? 2000 : 30000);
         }, function () {
-            self.showError('Status could not be loaded. Administrator access is required.');
+            self.notify('Status could not be loaded. Administrator access is required.', 'status');
         });
     };
 

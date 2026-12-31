@@ -42,7 +42,9 @@ namespace EpisodeCompass.Core
     public sealed class ExpectedSeries
     {
         public string Source { get; set; }
+        /// <summary>The show's TVmaze page, or null.</summary>
         public string SourceUrl { get; set; }
+        public string SonarrSlug { get; set; }
         public AiringStatus Status { get; set; }
         public List<ExpectedEpisode> Episodes { get; set; } = new List<ExpectedEpisode>();
     }
@@ -69,6 +71,7 @@ namespace EpisodeCompass.Core
         public string Name { get; set; }
         public string Source { get; set; }
         public string SourceUrl { get; set; }
+        public string SonarrSlug { get; set; }
         public AiringStatus Airing { get; set; }
         public CompletionState State { get; set; }
         public int Missing { get; set; }

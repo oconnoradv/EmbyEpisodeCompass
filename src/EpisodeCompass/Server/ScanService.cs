@@ -358,7 +358,7 @@ namespace EpisodeCompass.Server
 
         private static SeriesResult Clone(SeriesResult r) => new SeriesResult
         {
-            Source = r.Source, SourceUrl = r.SourceUrl, Airing = r.Airing, State = r.State, Missing = r.Missing,
+            Source = r.Source, SourceUrl = r.SourceUrl, SonarrSlug = r.SonarrSlug, Airing = r.Airing, State = r.State, Missing = r.Missing,
             Upcoming = r.Upcoming, UnknownDate = r.UnknownDate, Unverified = r.Unverified, Seasons = r.Seasons,
             Message = r.Message, LastSuccess = r.LastSuccess
         };
