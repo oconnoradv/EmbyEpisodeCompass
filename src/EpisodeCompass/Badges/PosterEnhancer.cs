@@ -58,13 +58,16 @@ namespace EpisodeCompass.Badges
         }
     }
 
-    /// <summary>Adds badges to a cached copy of series and season posters. Original artwork is never modified.</summary>
+    /// <summary>
+    /// Adds badges to a cached copy of series and season posters and thumbs. Original artwork is never modified.
+    /// Backdrops are left alone because Emby also shows them as page backgrounds.
+    /// </summary>
     public class PosterEnhancer : IImageEnhancer
     {
         public MetadataProviderPriority Priority => MetadataProviderPriority.Last;
 
         public bool Supports(BaseItem item, ImageType imageType) =>
-            imageType == ImageType.Primary && SpecFor(item) != null;
+            (imageType == ImageType.Primary || imageType == ImageType.Thumb) && SpecFor(item) != null;
 
         public string GetConfigurationCacheKey(BaseItem item, ImageType imageType) => SpecFor(item)?.CacheKey ?? "";
 

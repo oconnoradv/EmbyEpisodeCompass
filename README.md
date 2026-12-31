@@ -41,7 +41,7 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Sonarr URL | The address you open Sonarr with, for example `http://sonarr.example:8989`, including any URL base. Sonarr v3 API or later. |
 | Sonarr API key | From Sonarr under **Settings > General**. Stored on the server and never sent back to the browser. |
 | Include specials | Off by default, because specials are often numbered differently between sources. |
-| Missing / upcoming badges | Both on by default. Shown as a banner along the bottom of series and season posters. |
+| Missing / upcoming badges | Both on by default. Shown as a banner along the bottom of series and season posters and thumbs. |
 | Current season only | Off by default: a series poster counts every season. When on, it counts only the latest regular season that has started airing, plus upcoming episodes of later seasons. Older seasons and specials are left out. Season posters and the plugin page are unaffected. |
 
 Saving locks the settings; use the **Settings** switch to unlock them. Starting a scan also locks them.
@@ -92,6 +92,8 @@ is pattern based, so read the text before submitting. Issues are public; report 
 ## Limitations
 
 - Posters in Emby clients that cache artwork may update late.
+- Home rows that show a series backdrop or an episode still (for example Continue Watching for a series with no Thumb
+  image) have no badge.
 - Badges rely on Emby's server-side image enhancement; they were verified through the server image API and web app, not
   on TV or mobile clients.
 
