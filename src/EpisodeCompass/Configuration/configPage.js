@@ -223,6 +223,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
 
     function cardTone(series) {
         if (series.State === 'Unknown') return ' ecToneUnknown';
+        if (series.Airing === 'Ended' && series.Missing > 0) return ' ecToneMissing';
         if (needsAttention(series)) return ' ecToneAttention';
         if (isContinuing(series, series.Airing)) return ' ecToneContinuing';
         return series.State === 'Complete' ? ' ecToneComplete' : '';

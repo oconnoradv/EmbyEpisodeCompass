@@ -27,7 +27,8 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 
 Requires Emby Server 4.9 or later (tested on 4.11.0.28).
 
-1. Get `EpisodeCompass.dll`: build it (below) or download the artifact from a release-check workflow run.
+1. Get `EpisodeCompass.dll` from the [releases page](https://github.com/oconnoradv/EmbyEpisodeCompass/releases), or
+   build it (below).
 2. Copy it into Emby's `plugins` folder and restart Emby Server.
 3. Open **Episode Compass** in the Emby menu (administrators only).
 
@@ -90,9 +91,9 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 ## Series that need attention
 
-Series cards are outlined red when the state is **Unknown**, orange when there are unverified episodes, blue when the
-series is continuing or has upcoming episodes and green when complete, in that order of priority. Other series keep a
-plain outline. The state labels and the Continuing poster badge use the same blue and green.
+Series cards are outlined red when the state is **Unknown** or an ended series is missing episodes, orange when there
+are unverified episodes, blue when the series is continuing or has upcoming episodes and green when complete, in that
+order of priority. Other series keep a plain outline. The state labels and the Continuing poster badge use the same blue and green.
 
 Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
 the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**

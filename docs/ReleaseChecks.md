@@ -30,6 +30,8 @@ Verified on Emby Server 4.11.0.28 (Windows) with small test media:
 - Admin page in the light and dark web themes: no horizontal overflow at 320px, no unnamed controls.
 - Upgrade, removal and rollback by swapping the DLL; saved settings are unchanged.
 
+The maintainer reports testing the other plugin functions on Windows 10 and 11 (2026-12-31).
+
 Known contrast finding: Emby's own theme colours for its primary button and, in the light theme, link buttons are below
 WCAG 2.2 AA. The plugin keeps the host styles.
 
