@@ -18,7 +18,8 @@ namespace EpisodeCompass
         {
             var folder = Path.Combine(paths.PluginConfigurationsPath, "EpisodeCompass");
             Logger = logManager.GetLogger(Name);
-            Settings = new SettingsStore(Path.Combine(folder, "settings.json"));
+            Settings = new SettingsStore(Path.Combine(folder, "settings.json"),
+                Path.Combine(paths.DataPath, "episodecompass.key"));
             Results = new ResultStore(Path.Combine(folder, "results.json"));
             Library = new EmbyLibrary(libraryManager);
             Scans = new ScanService(Library, Settings, Results, new TvMazeClient(),

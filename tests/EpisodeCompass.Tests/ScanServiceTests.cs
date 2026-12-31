@@ -19,7 +19,7 @@ public class ScanServiceTests : IDisposable
 
     public ScanServiceTests()
     {
-        settings = new SettingsStore(Path.Combine(folder, "settings.json"));
+        settings = new SettingsStore(Path.Combine(folder, "settings.json"), Path.Combine(folder, "secret.key"));
         results = new ResultStore(Path.Combine(folder, "results.json"));
         var client = new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask);
         service = new ScanService(library, settings, results, client,

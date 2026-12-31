@@ -72,8 +72,10 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, if configured). There is no telemetry.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
-there in plain text, so protect that folder like the rest of the Emby data folder. Use HTTPS if Sonarr is reached over a
-network you do not trust.
+there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
+settings file, but not against someone who can read both files (including a full server backup), so protect the Emby
+program data folder. If the key file is lost, enter the API key again. Use HTTPS if Sonarr is reached over a network you
+do not trust.
 
 ## Reporting problems
 

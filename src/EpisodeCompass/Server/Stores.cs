@@ -25,6 +25,13 @@ namespace EpisodeCompass.Server
         public int ReviewedRevision { get; set; }
 
         public bool UsesSonarr => !string.IsNullOrWhiteSpace(SonarrUrl);
+
+        internal Settings WithApiKey(string key)
+        {
+            var copy = (Settings)MemberwiseClone();
+            copy.SonarrApiKey = key;
+            return copy;
+        }
     }
 
     internal static class JsonFile
@@ -56,27 +63,50 @@ namespace EpisodeCompass.Server
     {
         private readonly string path;
         private readonly object sync = new object();
+        private readonly SecretProtector protector;
 
-        public SettingsStore(string path) { this.path = path; }
+        public SettingsStore(string path, string keyPath)
+        {
+            this.path = path;
+            protector = new SecretProtector(keyPath);
+        }
 
         private Settings cached;
 
         /// <summary>Treat the returned instance as read-only; use <see cref="Write"/> with a new one to change settings.</summary>
         public Settings Read()
         {
-            lock (sync)
-                return cached ?? (cached = JsonFile.Read<Settings>(path) ??
-                    throw new InvalidDataException("The EpisodeCompass settings file is unreadable. Save the settings again."));
+            lock (sync) return cached ?? (cached = Load());
         }
 
         public void Write(Settings settings)
         {
             lock (sync)
             {
-                JsonFile.Write(path, settings);
+                Persist(settings);
                 cached = settings;
             }
         }
+
+        private Settings Load()
+        {
+            var stored = JsonFile.Read<Settings>(path) ??
+                throw new InvalidDataException("The EpisodeCompass settings file is unreadable. Save the settings again.");
+            var key = stored.SonarrApiKey;
+            if (string.IsNullOrEmpty(key)) return stored;
+            // An unreadable key is treated as not saved, so the admin page asks for it again.
+            if (SecretProtector.IsProtected(key)) return stored.WithApiKey(protector.Unprotect(key) ?? "");
+
+            try { Persist(stored); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // Encrypting an older plain text key is retried after the next restart.
+            }
+            return stored;
+        }
+
+        private void Persist(Settings settings) => JsonFile.Write(path, string.IsNullOrEmpty(settings.SonarrApiKey)
+            ? settings : settings.WithApiKey(protector.Protect(settings.SonarrApiKey)));
     }
 
     /// <summary>Cached scan results, keyed by the primary Emby series item ID.</summary>
