@@ -23,7 +23,7 @@ namespace EpisodeCompass.Badges
 
         public bool IsEmpty => Missing == 0 && Upcoming == 0;
         // Bump the prefix when the badge layout changes so Emby re-renders cached posters.
-        public string CacheKey => "ec2|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0);
+        public string CacheKey => "ec3|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0);
 
         /// <summary>Returns null when there is nothing to show; unknown status never gets a badge.</summary>
         public static BadgeSpec For(SeriesResult result, int? season, Settings settings, DateTimeOffset now)
@@ -37,6 +37,16 @@ namespace EpisodeCompass.Badges
                 if (match == null) return null;
                 missing = match.Missing;
                 upcoming = match.Upcoming;
+            }
+            else if (settings.SeriesBadgeCurrentSeasonOnly)
+            {
+                // The current season is the latest one that has started airing. Later, unaired seasons
+                // can only add upcoming episodes.
+                var current = result.Seasons.Where(s => s.Number > 0 && s.Aired > 0)
+                    .Select(s => s.Number).DefaultIfEmpty(1).Max();
+                var counted = result.Seasons.Where(s => s.Number >= current).ToList();
+                missing = counted.Sum(s => s.Missing);
+                upcoming = counted.Sum(s => s.Upcoming);
             }
             var spec = new BadgeSpec
             {

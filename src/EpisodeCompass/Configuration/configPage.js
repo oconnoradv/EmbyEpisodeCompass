@@ -378,6 +378,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         view.querySelector('#ecSpecials').checked = !!s.IncludeSpecials;
         view.querySelector('#ecMissingBadges').checked = !!s.ShowMissingBadges;
         view.querySelector('#ecUpcomingBadges').checked = !!s.ShowUpcomingBadges;
+        view.querySelector('#ecCurrentSeason').checked = !!s.SeriesBadgeCurrentSeasonOnly;
         view.querySelector('#ecVersion').textContent = s.Version ? 'v' + s.Version : '';
         this.settings = s;
         this.settingsLevel = undefined;
@@ -397,7 +398,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             ClearSonarrApiKey: view.querySelector('#ecClearKey').checked,
             IncludeSpecials: view.querySelector('#ecSpecials').checked,
             ShowMissingBadges: view.querySelector('#ecMissingBadges').checked,
-            ShowUpcomingBadges: view.querySelector('#ecUpcomingBadges').checked
+            ShowUpcomingBadges: view.querySelector('#ecUpcomingBadges').checked,
+            SeriesBadgeCurrentSeasonOnly: view.querySelector('#ecCurrentSeason').checked
         }).then(function (s) {
             loading.hide();
             self.showSettings(s);

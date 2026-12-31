@@ -15,11 +15,13 @@ namespace EpisodeCompass.Server
         public bool IncludeSpecials { get; set; }
         public bool ShowMissingBadges { get; set; } = true;
         public bool ShowUpcomingBadges { get; set; } = true;
+        /// <summary>Series posters count only the current season; season posters are unaffected.</summary>
+        public bool SeriesBadgeCurrentSeasonOnly { get; set; }
         /// <summary>
         /// Raise this when a setting is added, and mark its field with the same data-since value,
         /// so administrators are prompted to review it.
         /// </summary>
-        public const int CurrentRevision = 1;
+        public const int CurrentRevision = 2;
 
         /// <summary>The settings revision an administrator last saved; 0 if never saved.</summary>
         public int ReviewedRevision { get; set; }

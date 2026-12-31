@@ -25,6 +25,7 @@ namespace EpisodeCompass.Server
         public bool IncludeSpecials { get; set; }
         public bool ShowMissingBadges { get; set; }
         public bool ShowUpcomingBadges { get; set; }
+        public bool SeriesBadgeCurrentSeasonOnly { get; set; }
     }
 
     [Route("/EpisodeCompass/SettingsLock", "POST")]
@@ -74,6 +75,7 @@ namespace EpisodeCompass.Server
         public bool IncludeSpecials { get; set; }
         public bool ShowMissingBadges { get; set; }
         public bool ShowUpcomingBadges { get; set; }
+        public bool SeriesBadgeCurrentSeasonOnly { get; set; }
         public string Version { get; set; }
         public int ReviewedRevision { get; set; }
         public int CurrentRevision { get; set; }
@@ -160,6 +162,7 @@ namespace EpisodeCompass.Server
                 IncludeSpecials = request.IncludeSpecials,
                 ShowMissingBadges = request.ShowMissingBadges,
                 ShowUpcomingBadges = request.ShowUpcomingBadges,
+                SeriesBadgeCurrentSeasonOnly = request.SeriesBadgeCurrentSeasonOnly,
                 ReviewedRevision = Settings.CurrentRevision
             }));
             return ToDto(Plugin.Settings.Read());
@@ -262,6 +265,7 @@ namespace EpisodeCompass.Server
             IncludeSpecials = s.IncludeSpecials,
             ShowMissingBadges = s.ShowMissingBadges,
             ShowUpcomingBadges = s.ShowUpcomingBadges,
+            SeriesBadgeCurrentSeasonOnly = s.SeriesBadgeCurrentSeasonOnly,
             Version = typeof(ApiService).Assembly.GetName().Version.ToString(3),
             ReviewedRevision = s.ReviewedRevision,
             CurrentRevision = Settings.CurrentRevision,
