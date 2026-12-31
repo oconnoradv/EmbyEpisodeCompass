@@ -15,7 +15,9 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
   whether the show is continuing or ended.
 - Shows missing aired episodes and upcoming episodes separately, per series and per season.
 - Uses [Sonarr](https://sonarr.tv) (optional) or [TVmaze](https://www.tvmaze.com) for the expected episode list.
-- Adds missing/upcoming badges to series and season posters. Original artwork is not changed.
+- Adds missing/upcoming badges, and optional Continuing/Ended badges, to series and season posters. Original artwork
+  is not changed.
+- Lists series that need attention (unmatched or unverified) and suggests TVDB/IMDb IDs on request.
 - Scans daily on a schedule, on demand for everything or for one series, and about two minutes after episode files are
   added or removed (including for newly added series, once a full scan has completed).
 - Resumes an interrupted full scan: one started within 6 hours skips series that were already checked, unless the
@@ -27,7 +29,7 @@ Requires Emby Server 4.9 or later (tested on 4.11.0.28).
 
 1. Get `EpisodeCompass.dll`: build it (below) or download the artifact from a release-check workflow run.
 2. Copy it into Emby's `plugins` folder and restart Emby Server.
-3. Open **EpisodeCompass** in the Emby menu (administrators only).
+3. Open **Episode Compass** in the Emby menu (administrators only).
 
 After upgrading, restart Emby Server and reload the browser. If the old plugin page still shows, clear the browser
 cache.
@@ -43,8 +45,19 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Include specials | Off by default, because specials are often numbered differently between sources. |
 | Missing / upcoming badges | Both on by default. Shown as a banner along the bottom of series and season posters and thumbs. |
 | Current season only | Off by default: a series poster counts every season. When on, it counts only the latest regular season that has started airing, plus upcoming episodes of later seasons. Older seasons and specials are left out. Season posters and the plugin page are unaffected. |
+| Continuing badge | On by default. Shown on series posters only, when the source says the show is continuing. |
+| Ended badge | Off by default. Shown on series posters only, when the source says the show has ended. |
 
-Saving locks the settings; use the **Settings** switch to unlock them. Starting a scan also locks them.
+Saving locks the settings; use the **Settings** switch to unlock them. Starting a scan also locks them. When a saved
+change needs a new scan (Sonarr URL, specials, or a replaced Sonarr key after failures), the **Scan** section opens and
+turns orange until a full scan finishes.
+
+### Turning badges off for one series or season
+
+In the **Series** section, clear **Series poster badge** or a season's **Poster badge** to hide the missing and upcoming
+badges on that poster (the series choice also covers its Continue Watching thumbnail). Settings must be unlocked.
+Hiding the series badge leaves season badges showing, which suits an ended show you are still watching. Continuing and
+Ended badges are controlled only by their settings.
 
 The cards on the page use colored borders:
 
@@ -54,7 +67,7 @@ The cards on the page use colored borders:
 | Settings | Orange | Not saved yet, or a new optional setting needs a look. |
 | Settings | Red | A required value is missing or Sonarr cannot be reached. |
 | Scan | Green | A full scan finished in the last 24 hours. |
-| Scan | Orange | No full scan in the last 24 hours. |
+| Scan | Orange | No full scan in the last 24 hours, the last one failed, or a setting change needs one. |
 | Scan | Red | No scheduled scan will run; the card says why. |
 
 The schedule is the **Scan TV series availability** task under Emby's **Scheduled Tasks** (daily at 03:00 by default).
@@ -71,9 +84,17 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 - A failed refresh keeps the previous result and shows the error. Badges based on results that failed or are more than
   seven days old are marked stale. Unknown status never gets a badge.
 
+## Series that need attention
+
+Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
+the reason and a link to the item in Emby. For a series that could not be matched, **Suggest an ID** looks for a Sonarr
+series in a folder of the same name, then searches TVmaze by title. Suggestions are only shown: check one, set the ID in
+Emby (**Identify** or **Edit metadata**), then scan the series.
+
 ## Privacy
 
-Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, if configured). There is no telemetry.
+Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, if configured). **Suggest an ID** also
+sends that series' title to TVmaze, only when you select it. There is no telemetry.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
 settings file, but not against someone who can read both files (including a full server backup), so protect the Emby

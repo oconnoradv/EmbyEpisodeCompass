@@ -227,6 +227,48 @@ public class ScanServiceTests : IDisposable
         Assert.Equal(new[] { "1", "2" }, merged.Single(s => s.ItemId == "1").ItemIds);
     }
 
+    [Fact]
+    public async Task ScanIsNeededAfterAChangeThatAffectsResultsUntilTheNextFullScan()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        Assert.True(results.ScanNeeded(settings.Read()));
+        await Scan();
+        Assert.False(results.ScanNeeded(new Settings { ShowEndedBadge = true }));
+
+        var changed = new Settings { IncludeSpecials = true };
+        results.NoteSettingsChange(settings.Read(), changed);
+        settings.Write(changed);
+        Assert.True(results.ScanNeeded(changed));
+        Assert.True(new ResultStore(Path.Combine(folder, "results.json")).ScanNeeded(changed));
+
+        await Scan();
+        Assert.False(results.ScanNeeded(changed));
+    }
+
+    [Fact]
+    public async Task SuggestsIdsFromSonarrByFolderThenTvMazeByTitle()
+    {
+        using var sonarrClient = new SonarrClient("http://sonarr.test", "test-key", new HttpClient(sonarr));
+        var client = new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask);
+        sonarr.On("/api/v3/series", """[{"id":5,"tvdbId":100,"title":"In Sonarr","year":2024,"path":"/tv/My Show (2024)"}]""");
+        tvMaze.On("/search/shows?q=My%20Show",
+            """
+            [{"show":{"name":"Old","premiered":"1990-01-01","externals":{"thetvdb":7,"imdb":null}}},
+             {"show":{"name":"No IDs","premiered":"2024-01-01","externals":{"thetvdb":null,"imdb":null}}},
+             {"show":{"name":"New","premiered":"2024-02-02","externals":{"thetvdb":null,"imdb":"tt0000002"}}}]
+            """);
+        var local = new LocalSeries { Name = "My Show (2024)", Year = 2024, Folder = "my show (2024)" };
+
+        var fromSonarr = Assert.Single(await IdSuggester.FindAsync(local, sonarrClient, client, CancellationToken.None));
+        Assert.Equal(("Sonarr", 100), (fromSonarr.Source, fromSonarr.Tvdb));
+        Assert.Empty(tvMaze.Requests);
+
+        local.Folder = "Elsewhere";
+        var fromTvMaze = Assert.Single(await IdSuggester.FindAsync(local, sonarrClient, client, CancellationToken.None));
+        Assert.Equal(("TVmaze", "New", "tt0000002"), (fromTvMaze.Source, fromTvMaze.Title, fromTvMaze.Imdb));
+    }
+
     [Theory]
     [InlineData("ftp://host")]
     [InlineData("http://user:pass@host")]

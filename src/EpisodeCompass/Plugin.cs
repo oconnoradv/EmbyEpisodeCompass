@@ -21,8 +21,10 @@ namespace EpisodeCompass
             Settings = new SettingsStore(Path.Combine(folder, "settings.json"),
                 Path.Combine(paths.DataPath, "episodecompass.key"));
             Results = new ResultStore(Path.Combine(folder, "results.json"));
+            BadgeOverrides = new BadgeOverrides(Path.Combine(folder, "badge-overrides.json"));
             Library = new EmbyLibrary(libraryManager);
-            Scans = new ScanService(Library, Settings, Results, new TvMazeClient(),
+            TvMaze = new TvMazeClient();
+            Scans = new ScanService(Library, Settings, Results, TvMaze,
                 s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey), () => DateTimeOffset.UtcNow,
                 message => { Logger.Warn(message); Diagnostics.Add("WARN", message); },
                 message => Diagnostics.Add("INFO", message));
@@ -40,6 +42,8 @@ namespace EpisodeCompass
         internal SettingsStore Settings { get; }
         internal SettingsLock SettingsLock { get; } = new SettingsLock();
         internal ResultStore Results { get; }
+        internal BadgeOverrides BadgeOverrides { get; }
+        internal TvMazeClient TvMaze { get; }
         internal ILocalLibrary Library { get; }
         internal ScanService Scans { get; }
 
@@ -54,7 +58,7 @@ namespace EpisodeCompass
                 new PluginPageInfo
                 {
                     Name = "EpisodeCompass",
-                    DisplayName = "EpisodeCompass",
+                    DisplayName = "Episode Compass",
                     EmbeddedResourcePath = "EpisodeCompass.Configuration.configPage.html",
                     IsMainConfigPage = true,
                     EnableInMainMenu = true,

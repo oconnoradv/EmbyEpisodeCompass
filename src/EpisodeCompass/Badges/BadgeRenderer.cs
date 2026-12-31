@@ -29,6 +29,9 @@ namespace EpisodeCompass.Badges
                 "M2 2.85C.8 2.85 0 3.5 0 4.4C0 5.4 .9 6 2 6C3.1 6 4 5.4 4 4.4C4 3.5 3.2 2.85 2 2.85Z",
             ['9'] = "M.6 5.8C2.8 5.6 4 4 4 2C4 .8 3.2 0 2 0C.8 0 0 .8 0 1.9C0 3 .8 3.7 2 3.7C3 3.7 3.6 3 3.9 2.2",
             ['C'] = "M3.8 .9C3.3 .3 2.7 0 2.1 0C.8 0 0 1.2 0 3C0 4.8 .8 6 2.1 6C2.7 6 3.3 5.7 3.8 5.1",
+            ['D'] = "M0 0V6H1.8C3.2 6 4 4.8 4 3C4 1.2 3.2 0 1.8 0Z",
+            ['E'] = "M3.6 0H0V6H3.6M0 3H2.8",
+            ['T'] = "M0 0H4M2 0V6",
             ['G'] = "M3.8 .9C3.3 .3 2.7 0 2.1 0C.8 0 0 1.2 0 3C0 4.8 .8 6 2.2 6C3 6 3.6 5.7 4 5.2V3.2H2.3",
             ['I'] = "M0 0V6",
             ['M'] = "M0 6V0L2 3L4 0V6",
@@ -42,6 +45,8 @@ namespace EpisodeCompass.Badges
 
         private static readonly SKColor MissingColor = new SKColor(0xE5, 0x48, 0x4D);
         private static readonly SKColor UpcomingColor = new SKColor(0x3B, 0x82, 0xF6);
+        private static readonly SKColor ContinuingColor = new SKColor(0x32, 0xBB, 0xA6);
+        private static readonly SKColor EndedColor = new SKColor(0x9C, 0xA3, 0xAF);
 
         public static void Render(string inputFile, string outputFile, BadgeSpec spec)
         {
@@ -68,6 +73,8 @@ namespace EpisodeCompass.Badges
             var suffix = spec.Stale ? " ?" : "";
             if (spec.Missing > 0) lines.Add(Tuple.Create(Count(spec.Missing) + " MISSING" + suffix, MissingColor));
             if (spec.Upcoming > 0) lines.Add(Tuple.Create(Count(spec.Upcoming) + " UPCOMING" + suffix, UpcomingColor));
+            if (spec.Airing != null)
+                lines.Add(Tuple.Create(spec.Airing + suffix, spec.Airing == "ENDED" ? EndedColor : ContinuingColor));
             if (lines.Count == 0) return;
 
             var unit = Math.Min(width / 100f, height / 100f);

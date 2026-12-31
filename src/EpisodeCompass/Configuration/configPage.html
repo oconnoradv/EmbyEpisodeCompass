@@ -1,4 +1,4 @@
-<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/EpisodeCompassJs" data-title="EpisodeCompass">
+<div is="emby-scroller" class="view flex flex-direction-column scrollFrameY flex-grow" data-horizontal="false" data-forcescrollbar="true" data-bindheader="true" data-controller="__plugin/EpisodeCompassJs" data-title="Episode Compass">
     <div class="scrollSlider flex-grow flex-direction-column padded-left padded-left-page padded-right padded-top-page padded-bottom-page">
         <style>
             .ecCard { border: 1px solid rgba(128,128,128,.35); border-radius: .4em; padding: .8em 1em; margin-bottom: .6em; }
@@ -11,6 +11,8 @@
             .ecWarn { background: #ffd54f; border-color: #ffd54f; color: #000; }
             .ecNote { opacity: .75; font-size: .9em; margin-top: .3em; overflow-wrap: anywhere; }
             .ecSeasons { margin-top: .5em; }
+            .ecToggle { display: inline-flex; align-items: center; gap: .35em; font-size: .9em; cursor: pointer; }
+            .ecSuggest { margin-top: .5em; }
             .ecSeason { display: flex; flex-wrap: wrap; gap: .5em; padding: .25em 0; }
             .ecSeason > span:first-child { min-width: 7em; }
             .ecProgress { width: 100%; margin-top: .5em; }
@@ -168,6 +170,14 @@
                 <input is="emby-checkbox" type="checkbox" id="ecCurrentSeason" />
                 <span>Series posters count the current season only (season posters are unaffected)</span>
             </label>
+            <label class="checkboxContainer" data-since="3">
+                <input is="emby-checkbox" type="checkbox" id="ecContinuingBadge" />
+                <span>Show a Continuing badge on series posters</span>
+            </label>
+            <label class="checkboxContainer" data-since="3">
+                <input is="emby-checkbox" type="checkbox" id="ecEndedBadge" />
+                <span>Show an Ended badge on series posters</span>
+            </label>
             <div id="ecSettingsState" role="status" aria-live="polite" class="ecNote"></div>
             <div class="ecRow">
                 <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
@@ -202,6 +212,7 @@
                         <option value="missing" selected>Incomplete (missing aired episodes)</option>
                         <option value="upcoming">Upcoming episodes</option>
                         <option value="unknown">Unknown or stale</option>
+                        <option value="attention" id="ecAttentionOption">Needs attention</option>
                         <option value="complete">Complete</option>
                         <option value="all">All series</option>
                     </select>

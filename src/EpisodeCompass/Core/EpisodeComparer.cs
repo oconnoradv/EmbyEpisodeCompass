@@ -106,6 +106,10 @@ namespace EpisodeCompass.Core
             if (wanted.Count == 0) result.Message = "The source lists no episodes.";
             else if (result.Seasons.Any(s => s.Unverified > 0))
                 result.Message = "Some episodes could not be verified.";
+            else if (result.State == CompletionState.Unknown)
+                result.Message = result.UnknownDate > 0
+                    ? "Some episodes have no air date, so it cannot be told whether they are missing."
+                    : "No episode has aired yet and none is scheduled.";
         }
 
         private static bool IsSpecial(ExpectedEpisode episode) => episode.IsSpecial || episode.Season == 0;

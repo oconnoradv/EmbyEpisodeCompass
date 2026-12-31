@@ -3,6 +3,16 @@ using System.Linq;
 
 namespace EpisodeCompass.Providers
 {
+    /// <summary>A show that might be an unmatched Emby series, for an administrator to check.</summary>
+    public sealed class SeriesSuggestion
+    {
+        public string Source { get; set; }
+        public string Title { get; set; }
+        public int? Year { get; set; }
+        public int? Tvdb { get; set; }
+        public string Imdb { get; set; }
+    }
+
     public sealed class ExternalIds
     {
         public ExternalIds(string tvdb, string imdb)

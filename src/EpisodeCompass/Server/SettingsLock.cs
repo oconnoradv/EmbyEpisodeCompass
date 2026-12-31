@@ -20,6 +20,16 @@ namespace EpisodeCompass.Server
             lock (sync) return locked = value || scanRunning;
         }
 
+        /// <summary>A change that needs the settings unlocked but leaves them unlocked for further changes.</summary>
+        public void Change(bool scanRunning, Action write)
+        {
+            lock (sync)
+            {
+                if (locked || scanRunning) throw new InvalidOperationException("Settings are locked. Unlock them first.");
+                write();
+            }
+        }
+
         public void Save(bool scanRunning, Action write)
         {
             lock (sync)

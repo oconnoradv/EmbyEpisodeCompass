@@ -51,6 +51,41 @@ public class BadgeTests
         Assert.Equal("ec3|m=5|u=0|s=0", BadgeSpec.For(result, 1, current, Now).CacheKey);
     }
 
+    [Fact]
+    public void StatusBadgeFollowsItsSettingAndSurvivesHiddenCounts()
+    {
+        var result = Result();
+        result.Airing = AiringStatus.Continuing;
+        Assert.Equal("ec3|m=2|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
+        Assert.Equal("ec3|m=2|u=0|s=0", BadgeSpec.For(result, 1, new Settings(), Now).CacheKey);
+        Assert.Equal("ec3|m=0|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now, true).CacheKey);
+        Assert.Null(BadgeSpec.For(result, 1, new Settings(), Now, true));
+
+        result.Airing = AiringStatus.Ended;
+        Assert.Null(BadgeSpec.For(result, null, new Settings(), Now, true));
+        Assert.Equal("ENDED", BadgeSpec.For(result, null, new Settings { ShowEndedBadge = true }, Now).Airing);
+    }
+
+    [Fact]
+    public void HiddenBadgesAreRememberedPerPosterAcrossRestart()
+    {
+        var folder = Directory.CreateTempSubdirectory("episodecompass").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "overrides.json");
+            new BadgeOverrides(file).Set(new[] { "1", "2" }, null, true);
+            new BadgeOverrides(file).Set(new[] { "1" }, 3, true);
+            var reloaded = new BadgeOverrides(file);
+            Assert.True(reloaded.IsHidden(new[] { "2" }, null));
+            Assert.True(reloaded.IsHidden(new[] { "1" }, 3));
+            Assert.False(reloaded.IsHidden(new[] { "1" }, 1));
+
+            reloaded.Set(new[] { "1", "2" }, null, false);
+            Assert.False(new BadgeOverrides(file).IsHidden(new[] { "1", "2" }, null));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Theory]
     [InlineData(".jpg")]
     [InlineData(".png")]

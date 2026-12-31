@@ -15,6 +15,9 @@ namespace EpisodeCompass.Server
         public List<string> ItemIds { get; set; } = new List<string>();
         public string Name { get; set; }
         public ExternalIds Ids { get; set; }
+        /// <summary>Name of the series folder on disk, and the year; used only to suggest missing IDs.</summary>
+        public string Folder { get; set; }
+        public int? Year { get; set; }
     }
 
     public interface ILocalLibrary
@@ -203,6 +206,7 @@ namespace EpisodeCompass.Server
                     results.RetainOnly(all.Select(s => s.ItemId));
                     results.LastFullScan = clock();
                     results.Unfinished = null;
+                    results.ScannedWith = options.ScanFingerprint;
                 }
                 var failures = Status.FailureCount;
                 if (failures > 0) message = failures + " series could not be refreshed.";
@@ -348,7 +352,7 @@ namespace EpisodeCompass.Server
         }
 
         private static string BadgeKey(SeriesResult r) => r == null ? "" :
-            string.Join(";", r.Seasons.Select(s => s.Number + ":" + s.Missing + ":" + s.Upcoming)) + "|" + (r.Error != null);
+            string.Join(";", r.Seasons.Select(s => s.Number + ":" + s.Missing + ":" + s.Upcoming)) + "|" + r.Airing + "|" + (r.Error != null);
 
         private static SeriesResult Clone(SeriesResult r) => new SeriesResult
         {

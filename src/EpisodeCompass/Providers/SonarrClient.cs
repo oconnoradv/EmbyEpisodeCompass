@@ -20,6 +20,9 @@ namespace EpisodeCompass.Providers
             public int Id;
             public ExternalIds Ids;
             public AiringStatus Status;
+            public string Title;
+            public int? Year;
+            public string Folder;
         }
 
         private readonly HttpClient client;
@@ -76,12 +79,31 @@ namespace EpisodeCompass.Providers
                     {
                         Id = id.Value,
                         Ids = new ExternalIds(Http.Number(item, "tvdbId")?.ToString(), Http.Text(item, "imdbId")),
-                        Status = MapStatus(Http.Text(item, "status"))
+                        Status = MapStatus(Http.Text(item, "status")),
+                        Title = Http.Text(item, "title"),
+                        Year = Http.Number(item, "year") > 0 ? Http.Number(item, "year") : null,
+                        Folder = FolderName(Http.Text(item, "path"))
                     });
                 }
                 series = list;
             }
         }
+
+        /// <summary>Series stored in a folder of this name. Sonarr and Emby may see different parent paths.</summary>
+        public async Task<List<SeriesSuggestion>> FindByFolderAsync(string folder, CancellationToken token)
+        {
+            await LoadSeriesAsync(token).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(folder)) return new List<SeriesSuggestion>();
+            return series.Where(s => s.Ids.Any && string.Equals(s.Folder, folder, StringComparison.OrdinalIgnoreCase))
+                .Select(s => new SeriesSuggestion
+                {
+                    Source = ProviderName, Title = s.Title, Year = s.Year, Tvdb = s.Ids.Tvdb, Imdb = s.Ids.Imdb
+                }).ToList();
+        }
+
+        /// <summary>The last segment of a Windows or Unix path.</summary>
+        internal static string FolderName(string path) =>
+            path?.TrimEnd('/', '\\').Split('/', '\\').LastOrDefault();
 
         /// <summary>Returns null only when the series list was read successfully and does not contain the series.</summary>
         public async Task<ExpectedSeries> GetAsync(ExternalIds ids, CancellationToken token)

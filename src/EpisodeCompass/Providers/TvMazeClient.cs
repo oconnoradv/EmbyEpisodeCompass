@@ -96,6 +96,33 @@ namespace EpisodeCompass.Providers
             }
         }
 
+        /// <summary>Title search, used only to suggest IDs to an administrator, never to match.</summary>
+        public async Task<List<SeriesSuggestion>> SearchAsync(string title, CancellationToken token)
+        {
+            var found = new List<SeriesSuggestion>();
+            using (var document = await GetJsonAsync("/search/shows?q=" + Uri.EscapeDataString(title), token).ConfigureAwait(false))
+            {
+                if (document == null || document.RootElement.ValueKind != JsonValueKind.Array)
+                    throw Bad("did not return search results.");
+                foreach (var item in document.RootElement.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("show", out var show) || show.ValueKind != JsonValueKind.Object) continue;
+                    var externals = show.TryGetProperty("externals", out var e) ? e : default;
+                    var ids = new ExternalIds(Http.Number(externals, "thetvdb")?.ToString(), Http.Text(externals, "imdb"));
+                    if (!ids.Any) continue;
+                    found.Add(new SeriesSuggestion
+                    {
+                        Source = ProviderName,
+                        Title = Http.Text(show, "name"),
+                        Year = Http.Date(show, "premiered")?.Year,
+                        Tvdb = ids.Tvdb,
+                        Imdb = ids.Imdb
+                    });
+                }
+            }
+            return found;
+        }
+
         private ExpectedSeries Store(string key, ExpectedSeries series)
         {
             lock (cache)

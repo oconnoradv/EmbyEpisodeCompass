@@ -29,7 +29,9 @@ namespace EpisodeCompass.Server
                 ItemId = Id(item),
                 ItemIds = new List<string> { Id(item) },
                 Name = item.Name,
-                Ids = new ExternalIds(item.GetProviderId(MetadataProviders.Tvdb), item.GetProviderId(MetadataProviders.Imdb))
+                Ids = new ExternalIds(item.GetProviderId(MetadataProviders.Tvdb), item.GetProviderId(MetadataProviders.Imdb)),
+                Folder = SonarrClient.FolderName(item.Path),
+                Year = item.ProductionYear
             });
             return Merge(series);
         }

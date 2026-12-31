@@ -41,12 +41,18 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         missing: 'No scanned series are missing aired episodes. Use Show to see other series.',
         upcoming: 'No series have upcoming episodes.',
         unknown: 'No series are unknown or stale.',
+        attention: 'No series need attention.',
         complete: 'No series are complete.',
         all: 'No series have been scanned yet.'
     };
 
     function isUncertain(series) {
         return series.State === 'Unknown' || series.Unverified > 0 || isStale(series);
+    }
+
+    // Scanned, but the series could not be matched or checked; usually something the administrator can fix.
+    function needsAttention(series) {
+        return !!series.LastAttempt && (series.State === 'Unknown' || series.Unverified > 0);
     }
 
     function isStale(series) {
@@ -61,7 +67,50 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         if (item.UnknownDate > 0) container.appendChild(element('span', 'ecPill', item.UnknownDate + ' without air date'));
     }
 
-    function seasonRow(season) {
+    function badgeToggle(view, series, season, label) {
+        var key = season === null ? series.ItemId : series.ItemId + ':' + season;
+        var wrapper = element('label', 'ecToggle');
+        var box = element('input');
+        box.type = 'checkbox';
+        box.checked = (view.data.HiddenBadges || []).indexOf(key) < 0;
+        box.disabled = view.locked !== false;
+        wrapper.title = box.disabled ? 'Unlock Settings to change.'
+            : 'Missing and upcoming badges on this ' + (season === null ? 'series poster' : 'season poster');
+        box.setAttribute('aria-label', label + ' for ' + series.Name + (season === null ? '' : ', season ' + season));
+        box.addEventListener('change', function () { view.setBadge(series.ItemId, season, box.checked); });
+        wrapper.appendChild(box);
+        wrapper.appendChild(element('span', '', label));
+        return wrapper;
+    }
+
+    function suggestionBlock(view, series) {
+        var block = element('div', 'ecSuggest ecNote');
+        var state = view.suggestions[series.ItemId];
+        if (!state) {
+            var button = element('button', 'raised emby-button', 'Suggest an ID');
+            button.type = 'button';
+            button.addEventListener('click', function () { view.suggest(series.ItemId); });
+            block.appendChild(button);
+        } else if (state.loading) {
+            block.textContent = 'Looking for suggestions...';
+        } else if (!state.Success) {
+            block.textContent = state.Message;
+        } else if (!state.Items.length) {
+            block.textContent = 'No suggestion found.';
+        } else {
+            block.appendChild(element('div', '', 'Possible matches. Check one, set the ID in Emby (Identify or Edit metadata), then scan this series.'));
+            state.Items.forEach(function (item) {
+                var ids = [];
+                if (item.Tvdb) ids.push('TVDB ' + item.Tvdb);
+                if (item.Imdb) ids.push('IMDb ' + item.Imdb);
+                block.appendChild(element('div', '', item.Source + ': ' + item.Title + (item.Year ? ' (' + item.Year + ')' : '') +
+                    ' \u2014 ' + ids.join(', ')));
+            });
+        }
+        return block;
+    }
+
+    function seasonRow(view, series, season) {
         var row = element('div', 'ecSeason');
         row.appendChild(element('span', '', season.Number === 0 ? 'Specials' : 'Season ' + season.Number));
         pills(row, season, season.State);
@@ -69,6 +118,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         if (season.MissingEpisodes && season.MissingEpisodes.length)
             row.appendChild(element('span', 'ecNote', 'Missing: ' + season.MissingEpisodes.map(function (n) { return 'E' + n; }).join(', ')));
         if (season.Note) row.appendChild(element('span', 'ecNote', season.Note));
+        row.appendChild(badgeToggle(view, series, season.Number, 'Poster badge'));
         return row;
     }
 
@@ -78,6 +128,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         row.appendChild(element('span', 'ecName', series.Name));
         pills(row, series, series.State);
         if (isStale(series)) row.appendChild(element('span', 'ecPill ecWarn', 'Stale'));
+        if (series.LastAttempt) row.appendChild(badgeToggle(view, series, null, 'Series poster badge'));
         var button = element('button', 'raised emby-button', 'Scan');
         button.type = 'button';
         button.setAttribute('aria-label', 'Scan ' + series.Name);
@@ -100,13 +151,21 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         if (series.Message) card.appendChild(element('div', 'ecNote', series.Message));
         if (series.Error)
             card.appendChild(element('div', 'ecNote', 'Last refresh failed ' + when(series.LastAttempt) + ': ' + series.Error));
+        if (needsAttention(series)) {
+            if (!series.Message && !series.Error)
+                card.appendChild(element('div', 'ecNote', 'No reason recorded; scan this series to get one.'));
+            var open = element('a', 'button-link ecNote', 'Open in Emby');
+            open.href = '#!/item?id=' + encodeURIComponent(series.ItemId) + '&serverId=' + encodeURIComponent(ApiClient.serverId());
+            card.appendChild(open);
+            if (!series.Source) card.appendChild(suggestionBlock(view, series));
+        }
 
         if (series.Seasons && series.Seasons.length) {
             var seasons = element('details', 'ecSeasons');
             seasons.open = open;
             seasons.dataset.id = series.ItemId;
             seasons.appendChild(element('summary', '', 'Seasons'));
-            series.Seasons.forEach(function (season) { seasons.appendChild(seasonRow(season)); });
+            series.Seasons.forEach(function (season) { seasons.appendChild(seasonRow(view, series, season)); });
             card.appendChild(seasons);
         }
         return card;
@@ -122,6 +181,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         this.lockChanging = false;
         this.lockGeneration = 0;
         this.scanRunning = false;
+        this.suggestions = {};
 
         view.querySelector('#ecLock').addEventListener('change', function () { self.changeLock(this.checked); });
 
@@ -293,6 +353,31 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var note = view.querySelector('#ecLockNote');
         note.textContent = this.scanRunning ? 'Settings cannot be changed while a scan is running.' : '';
         note.hidden = !this.scanRunning;
+        this.render(false);
+    };
+
+    View.prototype.setBadge = function (seriesId, season, show) {
+        var self = this;
+        var failed = function (message) {
+            self.showError(message);
+            self.render(true);
+        };
+        call('POST', 'Badge', { SeriesId: seriesId, Season: season, Show: show }).then(function (result) {
+            if (!result.Success) return failed(result.Message);
+            self.refresh();
+        }, function () { failed('The badge setting was not saved.'); });
+    };
+
+    View.prototype.suggest = function (seriesId) {
+        var self = this;
+        var done = function (result) {
+            self.suggestions[seriesId] = result;
+            self.render(false);
+        };
+        done({ loading: true });
+        call('GET', 'Suggestions/' + encodeURIComponent(seriesId)).then(done, function () {
+            done({ Success: false, Message: 'Suggestions could not be loaded.' });
+        });
     };
 
     View.prototype.changeLock = function (locked) {
@@ -365,7 +450,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         }, function () { failed('the connection could not be checked.'); });
     };
 
-    View.prototype.showSettings = function (s) {
+    View.prototype.showSettings = function (s, keepPanel) {
         var view = this.view;
         view.querySelector('#ecSonarrUrl').value = s.SonarrUrl || '';
         view.querySelector('#ecSonarrKey').value = '';
@@ -379,9 +464,12 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         view.querySelector('#ecMissingBadges').checked = !!s.ShowMissingBadges;
         view.querySelector('#ecUpcomingBadges').checked = !!s.ShowUpcomingBadges;
         view.querySelector('#ecCurrentSeason').checked = !!s.SeriesBadgeCurrentSeasonOnly;
+        view.querySelector('#ecContinuingBadge').checked = !!s.ShowContinuingBadge;
+        view.querySelector('#ecEndedBadge').checked = !!s.ShowEndedBadge;
         view.querySelector('#ecVersion').textContent = s.Version ? 'v' + s.Version : '';
         this.settings = s;
-        this.settingsLevel = undefined;
+        // After saving, the panel stays as it was so the result message remains visible.
+        if (!keepPanel) this.settingsLevel = undefined;
         this.checkSettings();
         this.locked = s.Locked;
         this.renderLock();
@@ -399,11 +487,16 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             IncludeSpecials: view.querySelector('#ecSpecials').checked,
             ShowMissingBadges: view.querySelector('#ecMissingBadges').checked,
             ShowUpcomingBadges: view.querySelector('#ecUpcomingBadges').checked,
-            SeriesBadgeCurrentSeasonOnly: view.querySelector('#ecCurrentSeason').checked
+            SeriesBadgeCurrentSeasonOnly: view.querySelector('#ecCurrentSeason').checked,
+            ShowContinuingBadge: view.querySelector('#ecContinuingBadge').checked,
+            ShowEndedBadge: view.querySelector('#ecEndedBadge').checked
         }).then(function (s) {
             loading.hide();
-            self.showSettings(s);
-            state.textContent = 'Saved. Run a scan to apply source or specials changes.';
+            self.showSettings(s, true);
+            state.textContent = s.ScanNeeded ? 'Saved. Run a scan to apply the changes.' : 'Saved.';
+            self.scanNeededSaved = s.ScanNeeded;
+            if (s.ScanNeeded) view.querySelector('#ecScanPanel').open = true;
+            self.refresh();
         }, function () {
             loading.hide();
             state.textContent = 'Settings were not saved. Unlock settings and check that the Sonarr URL is a valid http or https address.';
@@ -446,6 +539,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var generation = this.lockGeneration;
         call('GET', 'Status').then(function (data) {
             self.data = data;
+            if (self.scanNeededSaved && !data.ScanNeeded) {
+                self.scanNeededSaved = false;
+                self.view.querySelector('#ecSettingsState').textContent = '';
+            }
             // A finished scan is a good time to notice that Sonarr stopped working.
             if (self.scanRunning && data.Scan.State !== 'Running') self.checkSettings();
             self.scanRunning = data.Scan.State === 'Running';
@@ -500,6 +597,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         } else if (scan.State === 'Failed') {
             level = 'warning';
             text = 'The last scan failed: ' + scan.Message + ' ' + lastText;
+        } else if (data.ScanNeeded && last) {
+            level = 'warning';
+            text = 'Settings changed. Run a scan to apply them. ' + lastText;
         } else if (recent) {
             level = 'success';
             text = lastText;
@@ -529,6 +629,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             if (filter === 'missing') return s.Missing > 0;
             if (filter === 'upcoming') return s.Upcoming > 0;
             if (filter === 'unknown') return isUncertain(s);
+            if (filter === 'attention') return needsAttention(s);
             if (filter === 'complete') return s.State === 'Complete' && !isStale(s);
             return true;
         });
@@ -536,7 +637,8 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             return (b.Missing > 0) - (a.Missing > 0) || (a.Name || '').localeCompare(b.Name || '');
         });
 
-        var key = JSON.stringify(shown);
+        view.querySelector('#ecAttentionOption').textContent = 'Needs attention (' + all.filter(needsAttention).length + ')';
+        var key = JSON.stringify([shown, this.data.HiddenBadges, this.suggestions, this.locked]);
         if (!force && key === this.lastRender) return;
         this.lastRender = key;
 

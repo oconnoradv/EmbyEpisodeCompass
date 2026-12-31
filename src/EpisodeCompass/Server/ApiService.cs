@@ -26,6 +26,30 @@ namespace EpisodeCompass.Server
         public bool ShowMissingBadges { get; set; }
         public bool ShowUpcomingBadges { get; set; }
         public bool SeriesBadgeCurrentSeasonOnly { get; set; }
+        public bool ShowContinuingBadge { get; set; }
+        public bool ShowEndedBadge { get; set; }
+    }
+
+    [Route("/EpisodeCompass/Badge", "POST")]
+    public class SetBadge : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        /// <summary>Null for the series poster.</summary>
+        public int? Season { get; set; }
+        public bool Show { get; set; }
+    }
+
+    [Route("/EpisodeCompass/Suggestions/{SeriesId}", "GET")]
+    public class GetSuggestions : IReturn<SuggestionsDto>
+    {
+        public string SeriesId { get; set; }
+    }
+
+    public class SuggestionsDto
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        public List<SeriesSuggestion> Items { get; set; }
     }
 
     [Route("/EpisodeCompass/SettingsLock", "POST")]
@@ -76,6 +100,9 @@ namespace EpisodeCompass.Server
         public bool ShowMissingBadges { get; set; }
         public bool ShowUpcomingBadges { get; set; }
         public bool SeriesBadgeCurrentSeasonOnly { get; set; }
+        public bool ShowContinuingBadge { get; set; }
+        public bool ShowEndedBadge { get; set; }
+        public bool ScanNeeded { get; set; }
         public string Version { get; set; }
         public int ReviewedRevision { get; set; }
         public int CurrentRevision { get; set; }
@@ -96,6 +123,10 @@ namespace EpisodeCompass.Server
         public DateTimeOffset? LastFullScan { get; set; }
         /// <summary>Why no scheduled scan will run; null when the task has a trigger.</summary>
         public string ScheduleProblem { get; set; }
+        /// <summary>No full scan yet, or a setting that changes results was saved since the last one.</summary>
+        public bool ScanNeeded { get; set; }
+        /// <summary>Posters with badges turned off: a series ID, or "seriesId:season".</summary>
+        public List<string> HiddenBadges { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -155,7 +186,7 @@ namespace EpisodeCompass.Server
             var saved = ReadSavedOrDefault();
             var url = (request.SonarrUrl ?? "").Trim();
             if (url.Length > 0) SonarrClient.ParseUrl(url);
-            Plugin.SettingsLock.Save(ScanRunning, () => Plugin.Settings.Write(new Settings
+            var updated = new Settings
             {
                 SonarrUrl = url,
                 SonarrApiKey = request.ClearSonarrApiKey ? "" : ResolveKey(saved, url, request.SonarrApiKey),
@@ -163,9 +194,52 @@ namespace EpisodeCompass.Server
                 ShowMissingBadges = request.ShowMissingBadges,
                 ShowUpcomingBadges = request.ShowUpcomingBadges,
                 SeriesBadgeCurrentSeasonOnly = request.SeriesBadgeCurrentSeasonOnly,
+                ShowContinuingBadge = request.ShowContinuingBadge,
+                ShowEndedBadge = request.ShowEndedBadge,
                 ReviewedRevision = Settings.CurrentRevision
-            }));
+            };
+            Plugin.SettingsLock.Save(ScanRunning, () =>
+            {
+                Plugin.Settings.Write(updated);
+                Plugin.Results.NoteSettingsChange(saved, updated);
+            });
             return ToDto(Plugin.Settings.Read());
+        }
+
+        public object Post(SetBadge request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            try
+            {
+                Plugin.SettingsLock.Change(ScanRunning,
+                    () => Plugin.BadgeOverrides.Set(series.ItemIds, request.Season, !request.Show));
+            }
+            catch (InvalidOperationException error)
+            {
+                return new MessageDto { Message = error.Message };
+            }
+            return new MessageDto { Success = true };
+        }
+
+        public async Task<object> Get(GetSuggestions request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new SuggestionsDto { Message = "That series was not found in Emby." };
+            try
+            {
+                var options = Plugin.Settings.Read();
+                using (var sonarr = options.UsesSonarr ? new SonarrClient(options.SonarrUrl, options.SonarrApiKey) : null)
+                {
+                    var items = await IdSuggester.FindAsync(series, sonarr, Plugin.TvMaze, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    return new SuggestionsDto { Success = true, Items = items.ToList() };
+                }
+            }
+            catch (ProviderException error)
+            {
+                return new SuggestionsDto { Message = error.Message };
+            }
         }
 
         public object Post(SetSettingsLock request) =>
@@ -192,7 +266,8 @@ namespace EpisodeCompass.Server
 
         public object Get(GetStatus request)
         {
-            var series = Plugin.Library.GetSeries().Select(s =>
+            var local = Plugin.Library.GetSeries();
+            var series = local.Select(s =>
                 Plugin.Results.Find(s.ItemId) ?? new SeriesResult
                 {
                     ItemId = s.ItemId,
@@ -200,9 +275,20 @@ namespace EpisodeCompass.Server
                     State = CompletionState.Unknown,
                     Message = "Not scanned yet."
                 }).ToList();
+            var hidden = new List<string>();
+            for (var i = 0; i < local.Count; i++)
+            {
+                var ids = local[i].ItemIds;
+                var id = series[i].ItemId;
+                if (Plugin.BadgeOverrides.IsHidden(ids, null)) hidden.Add(id);
+                hidden.AddRange(series[i].Seasons.Where(s => Plugin.BadgeOverrides.IsHidden(ids, s.Number))
+                    .Select(s => id + ":" + s.Number));
+            }
             var scan = Plugin.Scans.Status;
             return new StatusDto
             {
+                HiddenBadges = hidden,
+                ScanNeeded = Plugin.Results.ScanNeeded(ReadSavedOrDefault()),
                 Scan = scan,
                 Series = series,
                 SettingsLocked = Plugin.SettingsLock.IsLocked(scan.State == JobState.Running),
@@ -266,6 +352,9 @@ namespace EpisodeCompass.Server
             ShowMissingBadges = s.ShowMissingBadges,
             ShowUpcomingBadges = s.ShowUpcomingBadges,
             SeriesBadgeCurrentSeasonOnly = s.SeriesBadgeCurrentSeasonOnly,
+            ShowContinuingBadge = s.ShowContinuingBadge,
+            ShowEndedBadge = s.ShowEndedBadge,
+            ScanNeeded = Plugin.Results.ScanNeeded(s),
             Version = typeof(ApiService).Assembly.GetName().Version.ToString(3),
             ReviewedRevision = s.ReviewedRevision,
             CurrentRevision = Settings.CurrentRevision,

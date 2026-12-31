@@ -17,16 +17,23 @@ namespace EpisodeCompass.Server
         public bool ShowUpcomingBadges { get; set; } = true;
         /// <summary>Series posters count only the current season; season posters are unaffected.</summary>
         public bool SeriesBadgeCurrentSeasonOnly { get; set; }
+        public bool ShowContinuingBadge { get; set; } = true;
+        public bool ShowEndedBadge { get; set; }
         /// <summary>
         /// Raise this when a setting is added, and mark its field with the same data-since value,
         /// so administrators are prompted to review it.
         /// </summary>
-        public const int CurrentRevision = 2;
+        public const int CurrentRevision = 3;
 
         /// <summary>The settings revision an administrator last saved; 0 if never saved.</summary>
         public int ReviewedRevision { get; set; }
 
         public bool UsesSonarr => !string.IsNullOrWhiteSpace(SonarrUrl);
+
+        /// <summary>
+        /// The settings that change scan results. Changing any of them asks for a new full scan, so add new ones here.
+        /// </summary>
+        internal string ScanFingerprint => (SonarrUrl ?? "").TrimEnd('/') + "|" + IncludeSpecials;
 
         internal Settings WithApiKey(string key)
         {
@@ -126,6 +133,7 @@ namespace EpisodeCompass.Server
         {
             public DateTimeOffset? LastFullScan { get; set; }
             public UnfinishedScan Unfinished { get; set; }
+            public string ScannedWith { get; set; }
             public List<SeriesResult> Series { get; set; } = new List<SeriesResult>();
         }
 
@@ -135,8 +143,40 @@ namespace EpisodeCompass.Server
         private Dictionary<string, SeriesResult> byItem;
         private DateTimeOffset? lastFullScan;
         private UnfinishedScan unfinished;
+        private string scannedWith;
 
         public ResultStore(string path) { this.path = path; }
+
+        /// <summary>The <see cref="Settings.ScanFingerprint"/> of the last completed full scan.</summary>
+        public string ScannedWith
+        {
+            get { lock (sync) { Load(); return scannedWith; } }
+            set { lock (sync) { Load(); scannedWith = value; } }
+        }
+
+        public bool ScanNeeded(Settings settings)
+        {
+            lock (sync)
+            {
+                Load();
+                return lastFullScan == null || (scannedWith != null && scannedWith != settings.ScanFingerprint);
+            }
+        }
+
+        public void NoteSettingsChange(Settings before, Settings after)
+        {
+            lock (sync)
+            {
+                var all = Load();
+                if (lastFullScan == null) return;
+                // Results saved by an earlier version do not record their settings; they were the ones being replaced.
+                if (scannedWith == null) scannedWith = before.ScanFingerprint;
+                // A replaced key leaves the fingerprint unchanged, so ask for a scan if any refresh had failed.
+                if (after.UsesSonarr && before.SonarrApiKey != after.SonarrApiKey && all.Values.Any(r => r.Error != null))
+                    scannedWith = "";
+                Save();
+            }
+        }
 
         /// <summary>When a scan of all series last completed; kept across restarts.</summary>
         public DateTimeOffset? LastFullScan
@@ -194,7 +234,10 @@ namespace EpisodeCompass.Server
             lock (sync)
             {
                 var all = Load();
-                JsonFile.Write(path, new Document { LastFullScan = lastFullScan, Unfinished = unfinished, Series = all.Values.ToList() });
+                JsonFile.Write(path, new Document
+                {
+                    LastFullScan = lastFullScan, Unfinished = unfinished, ScannedWith = scannedWith, Series = all.Values.ToList()
+                });
             }
         }
 
@@ -205,6 +248,7 @@ namespace EpisodeCompass.Server
             var document = JsonFile.Read<Document>(path) ?? new Document();
             lastFullScan = document.LastFullScan;
             unfinished = document.Unfinished;
+            scannedWith = document.ScannedWith;
             byId = document.Series.Where(s => s.ItemId != null).GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => g.Last());
             Index();
             return byId;
