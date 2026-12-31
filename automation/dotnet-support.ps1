@@ -4,7 +4,10 @@ param(
     [string] $Project,
 
     [ValidateNotNullOrEmpty()]
-    [string] $Configuration = 'Release'
+    [string] $Configuration = 'Release',
+
+    # Runtime channels a host application bundles; targeting them is allowed (with a warning) after end of support.
+    [string[]] $HostRuntimeChannel = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -111,11 +114,16 @@ while ($pending.Count -gt 0) {
         elseif ($framework -match '^netcoreapp([1-3]\.\d+)$' -or
             $framework -match '^net((?:[5-9]|\d{2,})\.\d+)(?:-[a-z0-9.]+)?$') {
             $channel = $Matches[1]
-            if (-not $checkedFrameworks.ContainsKey($channel)) {
-                [void] (Get-SupportedChannel $channel)
-                $checkedFrameworks[$channel] = $true
+            if ($HostRuntimeChannel -contains $channel) {
+                Write-Warning "$path targets .NET $channel ($framework) to match a host application; its Microsoft support status is not enforced."
             }
-            Write-Host "$path targets supported .NET channel $channel ($framework)."
+            else {
+                if (-not $checkedFrameworks.ContainsKey($channel)) {
+                    [void] (Get-SupportedChannel $channel)
+                    $checkedFrameworks[$channel] = $true
+                }
+                Write-Host "$path targets supported .NET channel $channel ($framework)."
+            }
         }
         else {
             throw "Cannot determine runtime support for target '$framework' in $path."

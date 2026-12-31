@@ -70,6 +70,9 @@ try {
     & $script -Project $solution
     $global:fakeFrameworks[$project] = 'net10.0;net8.0-windows'
     Assert-Fails { & $script -Project $project } '.NET 8.0 is unsupported'
+    & $script -Project $project -HostRuntimeChannel 8.0 -WarningAction SilentlyContinue
+    $global:fakeFrameworks[$project] = 'net10.0;net9.0'
+    Assert-Fails { & $script -Project $project -HostRuntimeChannel 8.0 } '.NET 9.0 is unsupported'
     $global:fakeFrameworks[$project] = 'net10.0'
     $global:fakeFrameworks[$dependency] = 'net8.0'
     Assert-Fails { & $script -Project $project } '.NET 8.0 is unsupported'

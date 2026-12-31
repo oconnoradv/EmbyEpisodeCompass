@@ -27,6 +27,10 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 
 Requires Emby Server 4.9 or later (tested on 4.11.0.28).
 
+**Emby dependency: .NET 8.** The plugin runs inside Emby Server on the .NET runtime that Emby bundles (.NET 8.0.34 in
+4.11.0.28). Microsoft support for .NET 8 ended on 2026-11-10. Only an Emby Server update can change that runtime;
+you do not need to install .NET to use the plugin.
+
 1. Get `EpisodeCompass.dll` from the [releases page](https://github.com/oconnoradv/EmbyEpisodeCompass/releases), or
    build it (below).
 2. Copy it into Emby's `plugins` folder and restart Emby Server.
@@ -146,7 +150,7 @@ is pattern based, so read the text before submitting. Issues are public; report 
 
 ## Build
 
-Requires the .NET SDK 10.
+Requires the .NET SDK 10, plus the .NET 8 runtime for the tests, which run on both .NET 8 and .NET 10.
 
 ```powershell
 dotnet test tests\EpisodeCompass.Tests\EpisodeCompass.Tests.csproj -c Release
@@ -163,6 +167,10 @@ TV data from [TVmaze](https://www.tvmaze.com) is used under the
 ([API terms](https://www.tvmaze.com/api#licensing)). The plugin page links to the TVmaze entry for each show it used.
 
 The EpisodeCompass artwork is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+## License
+
+The code is released under the [MIT License](LICENSE).
 
 ## Support
 
