@@ -15,7 +15,7 @@ the JavaScript and HTML in the admin page.
 
 ## Manual review before a release
 
-The owner's human review of the AI-written code is complete (recorded 2026-12-31).
+The owner's human review of the AI-written code: **ONGOING** (as of 2026-12-31).
 
 - API endpoints stay administrator-only, and the Sonarr key is never returned or logged.
 - The admin page inserts library and source text as text, not markup.
