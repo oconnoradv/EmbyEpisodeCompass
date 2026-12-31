@@ -100,6 +100,7 @@ namespace EpisodeCompass.Server
                 catch (Exception error)
                 {
                     plugin.Logger.Warn("Automatic series refresh failed: " + error.GetType().Name);
+                    plugin.Diagnostics.Add("WARN", "Automatic series refresh failed: " + error.GetType().Name);
                 }
             }
             lock (pending)

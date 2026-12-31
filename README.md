@@ -27,7 +27,8 @@ Requires Emby Server 4.9 or later (tested on 4.11.0.28).
 2. Copy it into Emby's `plugins` folder and restart Emby Server.
 3. Open **EpisodeCompass** in the Emby menu (administrators only).
 
-After upgrading, hard-refresh the browser (Ctrl+F5). Emby's web app can keep showing the old plugin page.
+After upgrading, restart Emby Server and reload the browser. If the old plugin page still shows, clear the browser
+cache.
 
 ## Set up
 
@@ -73,6 +74,15 @@ Scanning sends TVDB or IMDb IDs to TVmaze (and requests to your Sonarr server, i
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there in plain text, so protect that folder like the rest of the Emby data folder. Use HTTPS if Sonarr is reached over a
 network you do not trust.
+
+## Reporting problems
+
+The **Support** card on the plugin page has **Report a problem** and **Request an enhancement**. The plugin prepares a
+GitHub issue that you review and submit with your own account; nothing is sent automatically. Problem reports include
+version numbers, scan counts and the plugin's recent log lines since the server started. Addresses, paths, keys and
+series names are removed from the log lines; addresses, paths and keys are also removed from your description. Redaction
+is pattern based, so read the text before submitting. Issues are public; report security problems
+[privately](SECURITY.md).
 
 ## Limitations
 

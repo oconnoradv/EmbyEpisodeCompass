@@ -17,5 +17,7 @@ This is a volunteer project; expect a first response within about two weeks.
 - The Sonarr API key is stored unencrypted in the Emby data folder and is never returned to the browser. A saved key is
   only reused for the URL it was saved with.
 - Sonarr requests do not follow redirects.
+- The in-plugin problem report only builds a draft GitHub issue; the administrator reviews and submits it. Redaction of
+  addresses, paths, keys and series names is pattern based and not a guarantee.
 - Emby Server and the libraries it supplies (such as SkiaSharp and its native dependencies) are updated by updating
   Emby Server, not this plugin.

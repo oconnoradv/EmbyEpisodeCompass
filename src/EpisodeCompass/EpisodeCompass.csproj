@@ -22,4 +22,19 @@
     <EmbeddedResource Include="Resources\thumb.gif" />
     <EmbeddedResource Include="Resources\menuicon.svg" />
   </ItemGroup>
+  <!-- Emby's ETag for plugin pages is derived from the assembly version alone, so browsers keep a stale page
+       unless the version changes whenever the page does. The fourth part is taken from the page contents. -->
+  <Target Name="VersionPluginPages" BeforeTargets="GetAssemblyVersion">
+    <GetFileHash Files="Configuration\configPage.html;Configuration\configPage.js">
+      <Output TaskParameter="Items" ItemName="PageHash" />
+    </GetFileHash>
+    <PropertyGroup>
+      <PageHashes>@(PageHash->'%(FileHash)', '')</PageHashes>
+      <PageHashA>$([System.Convert]::ToInt32($(PageHashes.Substring(0, 4)), 16))</PageHashA>
+      <PageHashB>$([System.Convert]::ToInt32($(PageHashes.Substring(64, 4)), 16))</PageHashB>
+      <PageSum>$([MSBuild]::Add($(PageHashA), $(PageHashB)))</PageSum>
+      <AssemblyVersion>$(Version).$([MSBuild]::Modulo($(PageSum), 65534))</AssemblyVersion>
+      <FileVersion>$(AssemblyVersion)</FileVersion>
+    </PropertyGroup>
+  </Target>
 </Project>

@@ -22,6 +22,11 @@
             .ecStatus { background: #80808018; border-radius: .4em; padding: .6em .8em; margin-bottom: .6em; overflow-wrap: anywhere; }
             .ecFilters { display: flex; flex-wrap: wrap; gap: .8em; margin: 0 0 1em; }
             .ecField { display: flex; flex-direction: column; gap: .25em; flex: 1 1 14em; min-width: 0; font-size: .9em; }
+            .ecDialog { width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); box-sizing: border-box; overflow: auto; color: inherit; border: 2px solid #80808060; border-radius: .7em; padding: 1em; background: hsl(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%)); }
+            .ecDialog::backdrop { background: rgba(0,0,0,.6); }
+            .ecDialog h3 { margin: 0; }
+            .ecDialog .ecField { margin: .8em 0; }
+            .ecDialog textarea { box-sizing: border-box; width: 100%; resize: vertical; font: inherit; color: inherit; background: #80808018; border: 1px solid #80808060; border-radius: .4em; padding: .5em; }
             .ecField select, .ecField input { box-sizing: border-box; width: 100%; font: inherit; color: inherit; background: #80808018; border: 1px solid #80808060; border-radius: .4em; padding: .5em; }
             .ecField option { color: initial; }
             .ecAttribution { margin-top: .8em; }
@@ -41,8 +46,10 @@
             .ecLockToggle input:checked + .ecLockTrack { justify-content: flex-end; }
             .ecLockToggle input:focus-visible + .ecLockTrack { outline: 2px solid currentColor; outline-offset: 3px; }
             .ecLockToggle input:disabled + .ecLockTrack { opacity: .6; }
-            .ecLockState[data-lock-state="locked"] { color: #2e8b47; }
-            .ecLockState[data-lock-state="unlocked"] { color: #d0444c; }
+            .ecLockState[data-lock-state="locked"] { color: #23753a; }
+            .ecLockState[data-lock-state="unlocked"] { color: #c62f38; }
+            .theme-dark .ecLockState[data-lock-state="locked"] { color: #4caf68; }
+            .theme-dark .ecLockState[data-lock-state="unlocked"] { color: #f2676e; }
             .ecLockHelp { position: relative; }
             .ecLockHelp summary { cursor: pointer; list-style: none; }
             .ecLockHelp summary::-webkit-details-marker { display: none; }
@@ -201,5 +208,30 @@
             <button is="emby-button" type="button" class="raised hide" id="ecMore"><span>Show more</span></button>
             <div class="ecNote ecAttribution">Episode data from <a is="emby-linkbutton" class="button-link" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> is licensed under <a is="emby-linkbutton" class="button-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</div>
         </section>
+
+        <details class="ecPanel">
+            <summary>Support<span class="ecPanelState">Report a problem or request an enhancement</span></summary>
+            <div class="ecActions">
+                <button is="emby-button" type="button" class="raised" id="ecReportBug"><span>Report a problem</span></button>
+                <button is="emby-button" type="button" class="raised" id="ecReportIdea"><span>Request an enhancement</span></button>
+            </div>
+            <div class="ecNote">You review the text first and submit it on GitHub with your own account. <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyEpisodeCompass/issues" target="_blank" rel="noopener noreferrer">Browse existing issues</a></div>
+        </details>
+
+        <dialog class="ecDialog" id="ecReportDialog" aria-labelledby="ecReportTitle">
+            <h3 id="ecReportTitle">Report a problem</h3>
+            <p class="ecNote" id="ecReportHelp"></p>
+            <label class="ecField"><span id="ecReportLabel">What happened?</span><textarea id="ecReportText" rows="4" maxlength="3000"></textarea></label>
+            <label class="ecField"><span>Issue text (this is everything that will be sent)</span><textarea id="ecReportPreview" rows="12" readonly></textarea></label>
+            <label class="checkboxContainer">
+                <input is="emby-checkbox" type="checkbox" id="ecReportReviewed" />
+                <span>I reviewed the issue text. GitHub issues are public.</span>
+            </label>
+            <div class="ecNote" id="ecReportState" role="status" aria-live="polite"></div>
+            <div class="ecActions">
+                <a is="emby-linkbutton" class="raised button-submit hide" id="ecReportOpen" target="_blank" rel="noopener noreferrer"><span>Open GitHub issue</span></a>
+                <button is="emby-button" type="button" class="raised" id="ecReportClose"><span>Close</span></button>
+            </div>
+        </dialog>
     </div>
 </div>

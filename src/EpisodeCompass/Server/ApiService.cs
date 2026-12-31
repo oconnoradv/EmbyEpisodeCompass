@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using EpisodeCompass.Core;
 using EpisodeCompass.Providers;
+using MediaBrowser.Common;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Services;
 using MediaBrowser.Model.Tasks;
@@ -59,6 +60,13 @@ namespace EpisodeCompass.Server
     [Route("/EpisodeCompass/Cancel", "POST")]
     public class CancelScan : IReturn<MessageDto> { }
 
+    [Route("/EpisodeCompass/IssueDraft", "POST")]
+    public class CreateIssueDraft : IReturn<IssueDraft>
+    {
+        public bool Enhancement { get; set; }
+        public string Description { get; set; }
+    }
+
     public class SettingsDto
     {
         public string SonarrUrl { get; set; }
@@ -95,7 +103,48 @@ namespace EpisodeCompass.Server
 
         private readonly ITaskManager tasks;
 
-        public ApiService(ITaskManager tasks) { this.tasks = tasks; }
+        private readonly IApplicationHost host;
+
+        public ApiService(ITaskManager tasks, IApplicationHost host)
+        {
+            this.tasks = tasks;
+            this.host = host;
+        }
+
+        public object Post(CreateIssueDraft request)
+        {
+            var options = ReadSavedOrDefault();
+            var secrets = new List<string> { options.SonarrApiKey, options.SonarrUrl };
+            if (Uri.TryCreate(options.SonarrUrl, UriKind.Absolute, out var sonarr)) secrets.Add(sonarr.Host);
+
+            var scan = Plugin.Scans.Status;
+            var all = Plugin.Library.GetSeries();
+            var names = all.Select(s => s.Name).Where(n => n != null && n.Length > 2).ToList();
+            string CleanEvent(string text) => Redactor.Clean(Redactor.Clean(text, secrets), names, "[series]");
+
+            var details = new List<string>
+            {
+                "EpisodeCompass " + typeof(ApiService).Assembly.GetName().Version.ToString(3),
+                "Emby Server " + host.ApplicationVersion + " (" + Environment.OSVersion.Platform + ")"
+            };
+            if (!request.Enhancement)
+            {
+                var found = all.Select(s => Plugin.Results.Find(s.ItemId)).Where(r => r != null).ToList();
+                details.Add("Source: " + (options.UsesSonarr ? "Sonarr with TVmaze fallback" : "TVmaze") +
+                    "; specials " + (options.IncludeSpecials ? "included" : "excluded"));
+                details.Add("Series: " + all.Count + " in Emby, " + found.Count + " scanned (" +
+                    string.Join(", ", found.GroupBy(r => r.State).Select(g => g.Key + " " + g.Count())) + ")");
+                details.Add("Last scan: " + scan.State + ", " + scan.Done + " of " + scan.Total + ", " + scan.FailureCount +
+                    " failed" + (scan.Message == null ? "" : ". " + CleanEvent(scan.Message)));
+                var problem = ScheduleProblem();
+                if (problem != null) details.Add("Schedule: " + problem);
+            }
+
+            var log = Plugin.Diagnostics.Read().Select(CleanEvent).ToList();
+            var description = Redactor.Clean((request.Description ?? "").Trim(), secrets);
+            if (description.Length > 3000) description = description.Substring(0, 3000);
+            return IssueDraftBuilder.Build(request.Enhancement, description, details, log);
+        }
 
         public object Get(GetSettings request) => ToDto(Plugin.Settings.Read());
 

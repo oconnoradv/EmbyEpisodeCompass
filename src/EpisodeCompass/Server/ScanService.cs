@@ -52,14 +52,17 @@ namespace EpisodeCompass.Server
         private readonly Func<Settings, SonarrClient> sonarrFactory;
         private readonly Func<DateTimeOffset> clock;
         private readonly Action<string> log;
+        private readonly Action<string> note;
         private readonly object sync = new object();
         private ScanStatus status = new ScanStatus();
         private CancellationTokenSource running;
         private bool disposed;
 
         public ScanService(ILocalLibrary library, SettingsStore settings, ResultStore results, TvMazeClient tvMaze,
-            Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log)
+            Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log,
+            Action<string> note = null)
         {
+            this.note = note ?? (message => { });
             this.library = library;
             this.settings = settings;
             this.results = results;
@@ -137,6 +140,7 @@ namespace EpisodeCompass.Server
                 if (itemId != null && targets.Count == 0)
                     throw new InvalidOperationException("That series was not found in Emby.");
                 Update(s => s.Total = targets.Count);
+                note("Scan started: " + targets.Count + " series, source " + (options.UsesSonarr ? "Sonarr with TVmaze fallback." : "TVmaze."));
 
                 if (options.UsesSonarr)
                 {
@@ -224,6 +228,9 @@ namespace EpisodeCompass.Server
                     status.Finished = clock();
                     running = null;
                 }
+                var final = Status;
+                note("Scan " + state.ToString().ToLowerInvariant() + ": " + final.Done + " of " + final.Total + " done, " +
+                    final.FailureCount + " failed.");
                 source.Dispose();
             }
         }
@@ -275,6 +282,8 @@ namespace EpisodeCompass.Server
             result.LastAttempt = clock();
             result.Error = error;
             Store(result);
+            // Only the first of a run of identical failures is noted, so an outage cannot push everything else out.
+            if (!Status.Failures.Any(f => f.EndsWith(": " + error, StringComparison.Ordinal))) note("Series refresh failed: " + error);
             Update(s =>
             {
                 s.FailureCount++;

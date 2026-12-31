@@ -146,9 +146,70 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
             return false;
         });
         view.querySelector('#ecTest').addEventListener('click', function () { self.test(); });
+
+        view.querySelector('#ecReportBug').addEventListener('click', function () { self.openReport(false); });
+        view.querySelector('#ecReportIdea').addEventListener('click', function () { self.openReport(true); });
+        view.querySelector('#ecReportText').addEventListener('input', function () { self.updateReport(400); });
+        view.querySelector('#ecReportReviewed').addEventListener('change', function () { self.renderReportLink(); });
+        view.querySelector('#ecReportClose').addEventListener('click', function () { view.querySelector('#ecReportDialog').close(); });
     }
 
     Object.assign(View.prototype, BaseView.prototype);
+
+    View.prototype.openReport = function (enhancement) {
+        var view = this.view;
+        this.enhancement = enhancement;
+        view.querySelector('#ecReportTitle').textContent = enhancement ? 'Request an enhancement' : 'Report a problem';
+        view.querySelector('#ecReportHelp').textContent = 'Nothing is sent until you submit the issue on GitHub. ' +
+            (enhancement ? 'Version numbers are included.'
+                : 'Version numbers, scan counts and the plugin\u2019s recent log lines are included. ' +
+                  'Series names, addresses, paths and keys are removed from them.') +
+            ' Do not type private information.';
+        view.querySelector('#ecReportLabel').textContent = enhancement ? 'What would you like?' : 'What happened?';
+        view.querySelector('#ecReportText').value = '';
+        view.querySelector('#ecReportDialog').showModal();
+        this.updateReport(0);
+    };
+
+    // The server builds and redacts the draft, so the preview is exactly what the link carries.
+    View.prototype.updateReport = function (delay) {
+        var self = this;
+        var view = this.view;
+        var generation = this.reportGeneration = (this.reportGeneration || 0) + 1;
+        this.draft = null;
+        view.querySelector('#ecReportReviewed').checked = false;
+        this.renderReportLink();
+        clearTimeout(this.reportTimer);
+        this.reportTimer = setTimeout(function () {
+            call('POST', 'IssueDraft', {
+                Enhancement: self.enhancement,
+                Description: view.querySelector('#ecReportText').value
+            }).then(function (draft) {
+                if (generation !== self.reportGeneration) return;
+                self.draft = draft;
+                view.querySelector('#ecReportPreview').value = draft.Title + '\n\n' + draft.Body;
+                self.renderReportLink();
+            }, function () {
+                if (generation !== self.reportGeneration) return;
+                view.querySelector('#ecReportPreview').value = '';
+                view.querySelector('#ecReportState').textContent = 'The issue text could not be prepared.';
+            });
+        }, delay);
+    };
+
+    View.prototype.renderReportLink = function () {
+        var view = this.view;
+        var described = !!view.querySelector('#ecReportText').value.trim();
+        var reviewed = view.querySelector('#ecReportReviewed');
+        var ready = !!this.draft && described && reviewed.checked;
+        reviewed.disabled = !this.draft || !described;
+        var link = view.querySelector('#ecReportOpen');
+        link.classList.toggle('hide', !ready);
+        if (ready) link.href = this.draft.Url;
+        else link.removeAttribute('href');
+        view.querySelector('#ecReportState').textContent = !described ? 'Describe it first.'
+            : !this.draft ? 'Preparing...' : ready ? '' : 'Check the box after reviewing to open the issue.';
+    };
 
     View.prototype.onResume = function () {
         BaseView.prototype.onResume.apply(this, arguments);
@@ -162,6 +223,9 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     View.prototype.onPause = function () {
         this.active = false;
         clearTimeout(this.timer);
+        clearTimeout(this.reportTimer);
+        var dialog = this.view.querySelector('#ecReportDialog');
+        if (dialog.open) dialog.close();
         if (this.headerObserver) this.headerObserver.disconnect();
         if (this.appBarObserver) this.appBarObserver.disconnect();
         window.removeEventListener('resize', this.pinResize);
@@ -305,8 +369,10 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var view = this.view;
         view.querySelector('#ecSonarrUrl').value = s.SonarrUrl || '';
         view.querySelector('#ecSonarrKey').value = '';
+        // The key never leaves the server, so a masked placeholder stands in for a saved one.
+        view.querySelector('#ecSonarrKey').placeholder = s.HasSonarrApiKey ? '•••••••••••••••• (saved)' : '';
         view.querySelector('#ecKeyNote').textContent = s.HasSonarrApiKey
-            ? 'An API key is saved. Leave blank to keep it (re-enter it if you change the URL).'
+            ? 'An API key is saved and hidden. Leave blank to keep it, or type a new one to replace it (required if you change the URL).'
             : 'No API key saved. Find it in Sonarr under Settings > General.';
         view.querySelector('#ecClearKey').checked = false;
         view.querySelector('#ecSpecials').checked = !!s.IncludeSpecials;

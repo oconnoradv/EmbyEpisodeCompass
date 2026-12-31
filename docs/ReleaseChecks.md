@@ -27,11 +27,18 @@ Verified on Emby Server 4.11.0.28 (Windows) with small test media:
 - Plugin loads; settings, lock, full and single-series scans, automatic refresh after a library change.
 - TVmaze results, and Sonarr results with TVmaze fallback for series not in Sonarr.
 - Series poster badges through the server image API.
+- Admin page in the light and dark web themes: no horizontal overflow at 320px, no unnamed controls.
+- Upgrade, removal and rollback by swapping the DLL; saved settings are unchanged.
+
+Known contrast finding: Emby's own theme colours for its primary button and, in the light theme, link buttons are below
+WCAG 2.2 AA. The plugin keeps the host styles.
 
 Not verified:
 
 - A large real library, or a Linux or Docker server.
 - TV and mobile clients.
+- Screen reader use.
+- Emby Server 4.10.3.0 (current stable); 4.11.0.28 is a beta.
 - The scheduled trigger actually firing.
 
 Known host finding: Emby Server 4.11.0.28 ships SkiaSharp 2.88.3, which predates the bundled libwebp fix in 2.88.6
