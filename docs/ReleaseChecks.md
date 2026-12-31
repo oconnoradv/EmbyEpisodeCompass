@@ -41,5 +41,7 @@ Not verified:
 - Emby Server 4.10.3.0 (current stable); 4.11.0.28 is a beta.
 - The scheduled trigger actually firing.
 
-Known host finding: Emby Server 4.11.0.28 ships SkiaSharp 2.88.3, which predates the bundled libwebp fix in 2.88.6
-(CVE-2023-4863). A plugin cannot replace it; keep Emby Server up to date.
+Known host findings (Emby Server 4.11.0.28), which a plugin cannot fix; keep Emby Server up to date:
+
+- It ships SkiaSharp 2.88.3, which predates the bundled libwebp fix in 2.88.6 (CVE-2023-4863).
+- It bundles .NET 8.0.34. .NET 8 reached end of support on 2026-11-10.
