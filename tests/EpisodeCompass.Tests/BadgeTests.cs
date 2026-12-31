@@ -21,7 +21,7 @@ public class BadgeTests
     [Fact]
     public void BadgesFollowSeasonSettingsAndFreshness()
     {
-        Assert.Equal("ec3|m=2|u=0|s=0", BadgeSpec.For(Result(), 1, new Settings(), Now).CacheKey);
+        Assert.Equal("ec4|m=2|u=0|s=0", BadgeSpec.For(Result(), 1, new Settings(), Now).CacheKey);
         Assert.Null(BadgeSpec.For(Result(), 2, new Settings(), Now));
         Assert.Null(BadgeSpec.For(Result(), null, new Settings { ShowMissingBadges = false }, Now));
         Assert.True(BadgeSpec.For(Result(), null, new Settings(), Now.AddDays(8)).Stale);
@@ -46,9 +46,9 @@ public class BadgeTests
         };
         var current = new Settings { SeriesBadgeCurrentSeasonOnly = true };
 
-        Assert.Equal("ec3|m=2|u=10|s=0", BadgeSpec.For(result, null, current, Now).CacheKey);
-        Assert.Equal("ec3|m=8|u=10|s=0", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
-        Assert.Equal("ec3|m=5|u=0|s=0", BadgeSpec.For(result, 1, current, Now).CacheKey);
+        Assert.Equal("ec4|m=2|u=10|s=0", BadgeSpec.For(result, null, current, Now).CacheKey);
+        Assert.Equal("ec4|m=8|u=10|s=0", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
+        Assert.Equal("ec4|m=5|u=0|s=0", BadgeSpec.For(result, 1, current, Now).CacheKey);
     }
 
     [Fact]
@@ -56,9 +56,9 @@ public class BadgeTests
     {
         var result = Result();
         result.Airing = AiringStatus.Continuing;
-        Assert.Equal("ec3|m=2|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
-        Assert.Equal("ec3|m=2|u=0|s=0", BadgeSpec.For(result, 1, new Settings(), Now).CacheKey);
-        Assert.Equal("ec3|m=0|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now, true).CacheKey);
+        Assert.Equal("ec4|m=2|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
+        Assert.Equal("ec4|m=2|u=0|s=0", BadgeSpec.For(result, 1, new Settings(), Now).CacheKey);
+        Assert.Equal("ec4|m=0|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now, true).CacheKey);
         Assert.Null(BadgeSpec.For(result, 1, new Settings(), Now, true));
 
         result.Airing = AiringStatus.Ended;

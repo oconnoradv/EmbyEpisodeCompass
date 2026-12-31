@@ -59,9 +59,15 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         return !!series.Error || (!!series.LastSuccess && Date.now() - new Date(series.LastSuccess).getTime() > 7 * 86400000);
     }
 
-    function pills(container, item, state) {
+    function isContinuing(item, airing) {
+        return item.Upcoming > 0 || airing === 'Continuing' || airing === 'Upcoming';
+    }
+
+    function pills(container, item, state, airing) {
+        var tone = state === 'Complete' ? ' ecComplete'
+            : (state === 'UpToDate' || state === 'NotAired') && isContinuing(item, airing) ? ' ecUpcoming' : '';
         if (item.Missing > 0) container.appendChild(element('span', 'ecPill ecMissing', '\u26A0 ' + item.Missing + ' missing aired'));
-        else container.appendChild(element('span', 'ecPill' + (state === 'Complete' ? ' ecComplete' : ''), stateLabels[state] || state));
+        else container.appendChild(element('span', 'ecPill' + tone, stateLabels[state] || state));
         if (item.Upcoming > 0) container.appendChild(element('span', 'ecPill ecUpcoming', item.Upcoming + ' upcoming'));
         if (item.Unverified > 0) container.appendChild(element('span', 'ecPill ecWarn', item.Unverified + ' unverified'));
         if (item.UnknownDate > 0) container.appendChild(element('span', 'ecPill', item.UnknownDate + ' without air date'));
@@ -206,7 +212,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     function seasonRow(view, series, season) {
         var row = element('div', 'ecSeason');
         row.appendChild(element('span', '', season.Number === 0 ? 'Specials' : 'Season ' + season.Number));
-        pills(row, season, season.State);
+        pills(row, season, season.State, series.Airing);
         row.appendChild(element('span', 'ecNote', season.Available + ' available'));
         if (season.MissingEpisodes && season.MissingEpisodes.length)
             row.appendChild(element('span', 'ecNote', 'Missing: ' + season.MissingEpisodes.map(function (n) { return 'E' + n; }).join(', ')));
@@ -218,7 +224,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
     function cardTone(series) {
         if (series.State === 'Unknown') return ' ecToneUnknown';
         if (needsAttention(series)) return ' ecToneAttention';
-        if (series.Upcoming > 0) return ' ecToneUpcoming';
+        if (isContinuing(series, series.Airing)) return ' ecToneContinuing';
         return series.State === 'Complete' ? ' ecToneComplete' : '';
     }
 
@@ -226,7 +232,7 @@ define(['baseView', 'loading', 'emby-input', 'emby-button', 'emby-checkbox', 'em
         var card = element('div', 'ecCard' + cardTone(series));
         var row = element('div', 'ecRow');
         row.appendChild(element('span', 'ecName', series.Name));
-        pills(row, series, series.State);
+        pills(row, series, series.State, series.Airing);
         if (isStale(series)) row.appendChild(element('span', 'ecPill ecWarn', 'Stale'));
         if (series.LastAttempt) row.appendChild(badgeToggle(view, series, null, 'Series poster badge'));
         var button = themedButton('Scan');

@@ -90,8 +90,9 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 ## Series that need attention
 
-Series cards are outlined red when the state is **Unknown**, orange when there are unverified episodes, green when
-episodes are upcoming and blue when complete, in that order of priority. Other series keep a plain outline.
+Series cards are outlined red when the state is **Unknown**, orange when there are unverified episodes, blue when the
+series is continuing or has upcoming episodes and green when complete, in that order of priority. Other series keep a
+plain outline. The state labels and the Continuing poster badge use the same blue and green.
 
 Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
 the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**

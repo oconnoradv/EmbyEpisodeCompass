@@ -45,7 +45,8 @@ namespace EpisodeCompass.Badges
 
         private static readonly SKColor MissingColor = new SKColor(0xE5, 0x48, 0x4D);
         private static readonly SKColor UpcomingColor = new SKColor(0x3B, 0x82, 0xF6);
-        private static readonly SKColor ContinuingColor = new SKColor(0x32, 0xBB, 0xA6);
+        // The same blue as upcoming: both mean more is coming.
+        private static readonly SKColor ContinuingColor = UpcomingColor;
         private static readonly SKColor EndedColor = new SKColor(0x9C, 0xA3, 0xAF);
 
         public static void Render(string inputFile, string outputFile, BadgeSpec spec)

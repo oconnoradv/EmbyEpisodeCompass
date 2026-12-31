@@ -25,7 +25,7 @@ namespace EpisodeCompass.Badges
 
         public bool IsEmpty => Missing == 0 && Upcoming == 0 && Airing == null;
         // Bump the prefix when the badge layout changes so Emby re-renders cached posters.
-        public string CacheKey => "ec3|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0) +
+        public string CacheKey => "ec4|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0) +
             (Airing == null ? "" : "|a=" + Airing);
 
         /// <summary>
