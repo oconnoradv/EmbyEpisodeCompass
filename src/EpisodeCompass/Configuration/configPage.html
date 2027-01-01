@@ -126,6 +126,16 @@
             .ecGaps { margin-top: .4em; }
             .ecGaps button { margin: .3em 0 0; }
             .ecGap { display: flex; margin: .2em 0; }
+            .ecLegend { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: .3em 1.2em; margin: 0; padding: 0; list-style: none; font-size: .85em; opacity: .85; }
+            .ecLegend li { display: inline-flex; align-items: center; gap: .4em; }
+            .ecSwatch { width: 1.4em; height: .9em; flex: none; box-sizing: border-box; border: 2px solid rgba(128,128,128,.35); border-radius: .25em; }
+            .ecSwatch.ecToneIgnored { opacity: 1; }
+            /* Wide screens: indent the page content from Emby's edge and keep bordered sections to about 80% width. */
+            @media (min-width: 60em) {
+                .ecHeader, .ecLanguageNotice, .ecPanel, .ecSection { margin-inline-start: 1.5rem; }
+                .ecPinned { padding-inline-start: calc(.5em + 1.5rem); }
+                .ecPanel, .ecSection, .ecLanguageNotice { box-sizing: border-box; max-width: 80%; }
+            }
         </style>
         <div class="ecBar" aria-hidden="true"></div>
         <header class="ecHeader">
@@ -279,6 +289,14 @@
             <div class="ecSectionHead">
                 <h2 class="ecTitle" id="ecSeriesTitle" data-l10n>Series</h2>
                 <span id="ecSummary" class="ecNote"></span>
+                <ul class="ecLegend" aria-label="Card border colours" data-l10n-attrs="aria-label">
+                    <li><span class="ecSwatch ecToneMissing" aria-hidden="true"></span><span data-l10n>Red: ended series missing aired episodes, or a series that could not be matched</span></li>
+                    <li><span class="ecSwatch ecToneAttention" aria-hidden="true"></span><span data-l10n>Orange: needs attention; see the reason on the card</span></li>
+                    <li><span class="ecSwatch ecToneContinuing" aria-hidden="true"></span><span data-l10n>Blue: still airing or has upcoming episodes</span></li>
+                    <li><span class="ecSwatch ecToneComplete" aria-hidden="true"></span><span data-l10n>Green: complete</span></li>
+                    <li><span class="ecSwatch" aria-hidden="true"></span><span data-l10n>Grey: not scanned yet, or nothing to report</span></li>
+                    <li><span class="ecSwatch ecToneIgnored" aria-hidden="true"></span><span data-l10n>Dashed: ignored</span></li>
+                </ul>
             </div>
             <div class="ecFilters">
                 <label class="ecField"><span data-l10n>Show</span>
