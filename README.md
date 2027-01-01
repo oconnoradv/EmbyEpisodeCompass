@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.gif" alt="EpisodeCompass for Emby" width="480">
+  <img src="docs/images/banner.gif" alt="EpisodeCompass for Emby" width="100%">
 </p>
 
 # EpisodeCompass for Emby
