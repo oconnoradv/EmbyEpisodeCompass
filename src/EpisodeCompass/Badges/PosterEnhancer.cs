@@ -17,23 +17,28 @@ namespace EpisodeCompass.Badges
     {
         private static readonly TimeSpan StaleAfter = TimeSpan.FromDays(7);
 
+        public const string Continuing = "CONTINUING";
+        public const string Ended = "ENDED";
+
         public int Missing { get; set; }
         public int Upcoming { get; set; }
         public bool Stale { get; set; }
-        /// <summary>CONTINUING or ENDED on series posters when enabled; otherwise null.</summary>
+        /// <summary><see cref="Continuing"/> or <see cref="Ended"/> on series posters when enabled; otherwise null.</summary>
         public string Airing { get; set; }
+        /// <summary>The words to draw; null draws the built-in English lettering.</summary>
+        public BadgeWordSet Words { get; set; }
 
         public bool IsEmpty => Missing == 0 && Upcoming == 0 && Airing == null;
         // Bump the prefix when the badge layout changes so Emby re-renders cached posters.
-        public string CacheKey => "ec4|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0) +
-            (Airing == null ? "" : "|a=" + Airing);
+        public string CacheKey => "ec5|m=" + Missing + "|u=" + Upcoming + "|s=" + (Stale ? 1 : 0) +
+            (Airing == null ? "" : "|a=" + Airing) + "|" + (Words?.CacheKey ?? "l=en");
 
         /// <summary>
         /// Returns null when there is nothing to show; unknown status never gets a badge.
         /// <paramref name="hideCounts"/> turns off the missing and upcoming badges for this poster.
         /// </summary>
         public static BadgeSpec For(SeriesResult result, int? season, Settings settings, DateTimeOffset now,
-            bool hideCounts = false)
+            bool hideCounts = false, BadgeWordSet words = null)
         {
             if (result == null) return null;
             var missing = result.Missing;
@@ -60,9 +65,10 @@ namespace EpisodeCompass.Badges
                 Missing = settings.ShowMissingBadges && !hideCounts ? missing : 0,
                 Upcoming = settings.ShowUpcomingBadges && !hideCounts ? upcoming : 0,
                 Airing = season.HasValue ? null
-                    : result.Airing == AiringStatus.Continuing && settings.ShowContinuingBadge ? "CONTINUING"
-                    : result.Airing == AiringStatus.Ended && settings.ShowEndedBadge ? "ENDED"
+                    : result.Airing == AiringStatus.Continuing && settings.ShowContinuingBadge ? Continuing
+                    : result.Airing == AiringStatus.Ended && settings.ShowEndedBadge ? Ended
                     : null,
+                Words = words,
                 Stale = result.Error != null || !result.LastSuccess.HasValue || now - result.LastSuccess.Value > StaleAfter
             };
             return spec.IsEmpty ? null : spec;
@@ -114,8 +120,9 @@ namespace EpisodeCompass.Badges
         {
             var result = plugin.Results.Find(seriesId);
             if (result == null || plugin.Ignored.ContainsIds(result.ItemIds.Concat(new[] { seriesId }))) return null;
-            return BadgeSpec.For(result, season, plugin.Settings.Read(), DateTimeOffset.UtcNow,
-                plugin.BadgeOverrides.IsHidden(result.ItemIds, season));
+            var settings = plugin.Settings.Read();
+            return BadgeSpec.For(result, season, settings, DateTimeOffset.UtcNow,
+                plugin.BadgeOverrides.IsHidden(result.ItemIds, season), plugin.BadgeWords.For(settings.BadgeLanguage));
         }
     }
 }

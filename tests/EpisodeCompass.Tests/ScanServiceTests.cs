@@ -476,6 +476,35 @@ public class ScanServiceTests : IDisposable
         Assert.False(new IgnoreList(Path.Combine(folder, "ignored.json")).Contains(copy));
     }
 
+    [Fact]
+    public async Task UnbadgeableArtworkIsListedAndClearsAfterReplacementAndRescan()
+    {
+        library.Add("1", "Show", "100", null, (1, 1), (1, 2));
+        TvMazeShow(100);
+        library.Artwork = new() { new ArtworkIssue { ItemId = "5", Season = 1, ImageType = "Primary", Format = "WebP" } };
+        var first = await Scan("1");
+        var issue = Assert.Single(first.UnbadgeableArtwork);
+        Assert.Equal(("5", 1, "Primary", "WebP"), (issue.ItemId, issue.Season, issue.ImageType, issue.Format));
+        Assert.Single(new ResultStore(Path.Combine(folder, "results.json")).Find("1").UnbadgeableArtwork);
+
+        library.Artwork = new();
+        Assert.Empty((await Scan("1")).UnbadgeableArtwork);
+    }
+
+    [Fact]
+    public async Task AnArtworkCheckFailureKeepsTheLastListAndDoesNotFailTheScan()
+    {
+        library.Add("1", "Show", "100", null, (1, 1), (1, 2));
+        TvMazeShow(100);
+        library.Artwork = new() { new ArtworkIssue { ItemId = "1", ImageType = "Thumb", Format = "AVIF" } };
+        await Scan("1");
+        library.ArtworkFails = true;
+        var result = await Scan("1");
+        Assert.Null(result.Error);
+        Assert.NotNull(result.LastSuccess);
+        Assert.Equal("AVIF", Assert.Single(result.UnbadgeableArtwork).Format);
+    }
+
     private sealed class FakeLibrary : ILocalLibrary
     {
         private readonly List<(LocalSeries Series, List<LocalEpisode> Episodes)> items = new();
@@ -501,6 +530,12 @@ public class ScanServiceTests : IDisposable
         }
         public IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series) => items.Single(i => i.Series == series).Episodes;
         public void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids) { }
+
+        public List<ArtworkIssue> Artwork { get; set; } = new();
+        public bool ArtworkFails { get; set; }
+
+        public IReadOnlyList<ArtworkIssue> GetUnbadgeableArtwork(LocalSeries series) =>
+            ArtworkFails ? throw new IOException("unreadable") : Artwork;
     }
 
     private sealed class FakeHttp : HttpMessageHandler

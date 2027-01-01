@@ -21,8 +21,24 @@ The owner's human review of the AI-written code: **ONGOING** (as of 2026-12-31).
 - The admin page inserts library and source text as text, not markup.
 - Check the Emby Server version under test and the libraries it ships for advisories.
 - On a real server: install, scan, check series and season badges, and check the page in light and dark themes.
+- Check the page in English, German and Japanese (set the administrator's Emby display language), and the notice for
+  another language. Check badge words for English, German, one right-to-left language and one CJK language, and an
+  administrator word, in the preview and on a poster.
+- Check a series shown in DVD order and one with files matched by air date or title: the card reason, the episode list
+  choice and pinning.
+- Ignore and restore a series, including a copy in a second library.
+- Accept all and selected gaps of a series, undo one and all, and check the card, state and badges after each rescan.
+- Give a series and one of its seasons a WebP poster: after a scan both appear under Artwork without badges, with links
+  that open the right items. Replace them with JPEG in Emby, rescan, and check the entries clear and the badges appear.
 
-## Current evidence (0.1.0)
+## Current evidence (0.2.0-beta.1)
+
+Automated only so far: build and tests on .NET 8 and .NET 10, including the control-panel localization module and
+catalogs run in a JavaScript engine (Jint, test-only). Not yet checked on a real server: the new matching, alternate
+episode lists (live TVmaze data), display-order reasons, ignore list, the translated page, and badge words drawn in a
+browser. The German badge lettering has not been visually reviewed.
+
+## Evidence for 0.1.0
 
 Verified on Emby Server 4.11.0.28 (Windows) with small test media:
 
@@ -32,14 +48,15 @@ Verified on Emby Server 4.11.0.28 (Windows) with small test media:
 - Admin page in the light and dark web themes: no horizontal overflow at 320px, no unnamed controls.
 - Upgrade, removal and rollback by swapping the DLL; saved settings are unchanged.
 
-The maintainer reports testing the other plugin functions on Windows 10 and 11 (2026-12-31).
+The maintainer reports testing the other plugin functions on Windows 10 and 11 (2026-12-31). The owner also reports
+that poster badges work on iOS and Apple TV (manual check, not automated).
 
 Known contrast finding: Emby's own theme colours for its primary button and, in the light theme, link buttons are below
 WCAG 2.2 AA. The plugin keeps the host styles.
 
 Still to be done:
 
-- Additional client testing, including TV and mobile clients.
+- Additional client testing: Android, Android TV and other TV clients (iOS and Apple TV are owner-reported as working).
 - Button and screen reader usability ([#2](https://github.com/oconnoradv/EmbyEpisodeCompass/issues/2)).
 
 Not verified:

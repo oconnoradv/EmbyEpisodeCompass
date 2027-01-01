@@ -28,6 +28,11 @@ namespace EpisodeCompass.Server
         IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series);
         /// <summary>Sets the TVDB and IMDb IDs of these series items; a null ID is removed.</summary>
         void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids);
+        /// <summary>
+        /// Series and season posters and thumbs that are not JPEG or PNG, identified from their first bytes and never
+        /// decoded. Such images are shown without a badge.
+        /// </summary>
+        IReadOnlyList<ArtworkIssue> GetUnbadgeableArtwork(LocalSeries series);
     }
 
     public enum JobState { Idle, Running, Completed, Failed, Cancelled }
@@ -64,6 +69,7 @@ namespace EpisodeCompass.Server
         private readonly TvMazeIds chosen;
         private readonly IgnoreList ignored;
         private readonly EpisodeListPins pins;
+        private readonly AcceptedGaps accepted;
         private readonly object sync = new object();
         private ScanStatus status = new ScanStatus();
         private CancellationTokenSource running;
@@ -71,12 +77,14 @@ namespace EpisodeCompass.Server
 
         public ScanService(ILocalLibrary library, SettingsStore settings, ResultStore results, TvMazeClient tvMaze,
             Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log,
-            Action<string> note = null, TvMazeIds chosen = null, IgnoreList ignored = null, EpisodeListPins pins = null)
+            Action<string> note = null, TvMazeIds chosen = null, IgnoreList ignored = null, EpisodeListPins pins = null,
+            AcceptedGaps accepted = null)
         {
             this.note = note ?? (message => { });
             this.chosen = chosen;
             this.ignored = ignored;
             this.pins = pins;
+            this.accepted = accepted;
             this.library = library;
             this.settings = settings;
             this.results = results;
@@ -341,11 +349,17 @@ namespace EpisodeCompass.Server
                 var choice = await ChooseListAsync(series, expected, local, options, previous, forceRefresh, notes, now, token)
                     .ConfigureAwait(false);
                 expected = WithNote(choice.Series, NumberingNote(series.DisplayOrder, choice.Series));
-                EpisodeComparer.Compare(result, expected, local, options.IncludeSpecials, now);
+                var acceptedKeys = new HashSet<string>((accepted?.For(series) ?? new List<EpisodeRef>()).Select(e => e.Key),
+                    StringComparer.Ordinal);
+                EpisodeComparer.Compare(result, expected, local, options.IncludeSpecials, now, acceptedKeys,
+                    choice.Choice?.ListId?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                // An accepted gap that is now in the library no longer needs accepting.
+                if (accepted != null && result.AcceptedNowAvailable.Count > 0) accepted.Remove(series, result.AcceptedNowAvailable);
                 result.DisplayOrder = series.DisplayOrder;
                 result.EpisodeList = choice.Choice;
                 if (expected.NumberingNote != null) notes.Insert(0, expected.NumberingNote);
                 result.Attention.InsertRange(0, notes);
+                result.UnbadgeableArtwork = CheckArtwork(series);
             }
             else
             {
@@ -354,6 +368,20 @@ namespace EpisodeCompass.Server
             }
             result.LastSuccess = now;
             Store(result);
+        }
+
+        // Artwork is only looked at; a problem reading it never fails the scan.
+        private List<ArtworkIssue> CheckArtwork(LocalSeries series)
+        {
+            try
+            {
+                return library.GetUnbadgeableArtwork(series).ToList();
+            }
+            catch (Exception error)
+            {
+                log("Artwork check failed for " + series.Name + ": " + error.GetType().Name);
+                return results.Find(series.ItemId)?.UnbadgeableArtwork ?? new List<ArtworkIssue>();
+            }
         }
 
         // Source lists may be shared through the TVmaze cache, so they are copied rather than changed.
@@ -528,7 +556,7 @@ namespace EpisodeCompass.Server
         {
             Source = r.Source, SourceUrl = r.SourceUrl, SonarrSlug = r.SonarrSlug, Airing = r.Airing, State = r.State, Missing = r.Missing,
             Upcoming = r.Upcoming, UnknownDate = r.UnknownDate, Unverified = r.Unverified, Seasons = r.Seasons,
-            Message = r.Message, LastSuccess = r.LastSuccess
+            Message = r.Message, LastSuccess = r.LastSuccess, UnbadgeableArtwork = r.UnbadgeableArtwork
         };
 
         private void Update(Action<ScanStatus> change)

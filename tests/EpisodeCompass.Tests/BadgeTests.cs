@@ -21,7 +21,7 @@ public class BadgeTests
     [Fact]
     public void BadgesFollowSeasonSettingsAndFreshness()
     {
-        Assert.Equal("ec4|m=2|u=0|s=0", BadgeSpec.For(Result(), 1, new Settings(), Now).CacheKey);
+        Assert.Equal("ec5|m=2|u=0|s=0|l=en", BadgeSpec.For(Result(), 1, new Settings(), Now).CacheKey);
         Assert.Null(BadgeSpec.For(Result(), 2, new Settings(), Now));
         Assert.Null(BadgeSpec.For(Result(), null, new Settings { ShowMissingBadges = false }, Now));
         Assert.True(BadgeSpec.For(Result(), null, new Settings(), Now.AddDays(8)).Stale);
@@ -46,9 +46,9 @@ public class BadgeTests
         };
         var current = new Settings { SeriesBadgeCurrentSeasonOnly = true };
 
-        Assert.Equal("ec4|m=2|u=10|s=0", BadgeSpec.For(result, null, current, Now).CacheKey);
-        Assert.Equal("ec4|m=8|u=10|s=0", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
-        Assert.Equal("ec4|m=5|u=0|s=0", BadgeSpec.For(result, 1, current, Now).CacheKey);
+        Assert.Equal("ec5|m=2|u=10|s=0|l=en", BadgeSpec.For(result, null, current, Now).CacheKey);
+        Assert.Equal("ec5|m=8|u=10|s=0|l=en", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
+        Assert.Equal("ec5|m=5|u=0|s=0|l=en", BadgeSpec.For(result, 1, current, Now).CacheKey);
     }
 
     [Fact]
@@ -56,9 +56,9 @@ public class BadgeTests
     {
         var result = Result();
         result.Airing = AiringStatus.Continuing;
-        Assert.Equal("ec4|m=2|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
-        Assert.Equal("ec4|m=2|u=0|s=0", BadgeSpec.For(result, 1, new Settings(), Now).CacheKey);
-        Assert.Equal("ec4|m=0|u=0|s=0|a=CONTINUING", BadgeSpec.For(result, null, new Settings(), Now, true).CacheKey);
+        Assert.Equal("ec5|m=2|u=0|s=0|a=CONTINUING|l=en", BadgeSpec.For(result, null, new Settings(), Now).CacheKey);
+        Assert.Equal("ec5|m=2|u=0|s=0|l=en", BadgeSpec.For(result, 1, new Settings(), Now).CacheKey);
+        Assert.Equal("ec5|m=0|u=0|s=0|a=CONTINUING|l=en", BadgeSpec.For(result, null, new Settings(), Now, true).CacheKey);
         Assert.Null(BadgeSpec.For(result, 1, new Settings(), Now, true));
 
         result.Airing = AiringStatus.Ended;
@@ -140,5 +140,103 @@ public class BadgeTests
             Assert.Equal(File.ReadAllBytes(input), File.ReadAllBytes(output));
         }
         finally { Directory.Delete(folder, true); }
+    }
+
+    private static WordBitmap Drawn(string text, int width = 40, byte ink = 255) => new()
+    {
+        Text = text, Width = width, Pixels = Convert.ToBase64String(Enumerable.Repeat(ink, width * WordBitmap.Height).ToArray())
+    };
+
+    private static Dictionary<string, WordBitmap> AllDrawn(byte ink = 255) =>
+        BadgeLanguages.Kinds.ToDictionary(k => k, k => Drawn(k, 40, ink));
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void BuiltInLetteringCoversEnglishAndGermanWords(string code)
+    {
+        foreach (var word in BadgeLanguages.Find(code).Words.Values)
+            Assert.True(BadgeRenderer.CanStroke(word), code + " " + word);
+    }
+
+    [Fact]
+    public void OtherLanguagesStayEnglishUntilAllFourWordsAreDrawn()
+    {
+        Assert.Equal("en", new BadgeWordSet("fr").Language);
+        var three = AllDrawn();
+        three.Remove(BadgeLanguages.Ended);
+        Assert.Equal("l=en", new BadgeWordSet("fr", "fr", three).CacheKey);
+        // Words drawn for another language are not used.
+        Assert.Equal("en", new BadgeWordSet("fr", "it", AllDrawn()).Language);
+
+        var french = new BadgeWordSet("fr", "fr", AllDrawn());
+        Assert.Equal("fr", french.Language);
+        Assert.StartsWith("l=fr|", french.CacheKey);
+        Assert.NotEqual(french.CacheKey, new BadgeWordSet("fr", "fr", AllDrawn(200)).CacheKey);
+        Assert.Equal("l=de", new BadgeWordSet("de").CacheKey);
+        Assert.Equal("FEHLEND", new BadgeWordSet("de")[BadgeLanguages.Missing].Stroked);
+    }
+
+    [Theory]
+    [InlineData("", 40, 40 * 64)]
+    [InlineData("word", 0, 0)]
+    [InlineData("word", 641, 641 * 64)]
+    [InlineData("word", 40, 40 * 64 - 1)]
+    [InlineData("word", 40, -1)]
+    public void UnusableDrawnWordsAreRefused(string text, int width, int bytes)
+    {
+        var word = new WordBitmap
+        {
+            Text = text, Width = width,
+            Pixels = bytes < 0 ? "not base64!" : Convert.ToBase64String(Enumerable.Repeat((byte)255, bytes).ToArray())
+        };
+        Assert.Null(word.Decode(out var problem));
+        Assert.NotNull(problem);
+        Assert.Null(Drawn("blank", 10, 0).Decode(out _));
+        Assert.NotNull(Drawn("ok").Decode(out _));
+    }
+
+    [Fact]
+    public void OverridesAreSavedValidatedAndClearable()
+    {
+        var folder = Directory.CreateTempSubdirectory("episodecompass").FullName;
+        try
+        {
+            var file = Path.Combine(folder, "badge-words.json");
+            var store = new BadgeWordStore(file);
+            Assert.Throws<ArgumentException>(() => store.SetOverride(BadgeLanguages.Missing, Drawn("x", 0)));
+            Assert.False(File.Exists(file));
+
+            var before = store.For("en").CacheKey;
+            store.SetOverride(BadgeLanguages.Missing, Drawn("GONE"));
+            var reloaded = new BadgeWordStore(file);
+            Assert.Equal("GONE", reloaded.OverrideTexts()[BadgeLanguages.Missing]);
+            Assert.NotNull(reloaded.For("en")[BadgeLanguages.Missing].Coverage);
+            Assert.NotEqual(before, reloaded.For("en").CacheKey);
+
+            reloaded.SetOverride(BadgeLanguages.Missing, null);
+            Assert.Equal(before, new BadgeWordStore(file).For("en").CacheKey);
+            Assert.Throws<ArgumentException>(() => store.SetRendered("fr", new Dictionary<string, WordBitmap>()));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Theory]
+    [InlineData("he", true)]
+    [InlineData("fr", false)]
+    public void RightToLeftWordsPutTheCountAndMarkerOnTheRight(string code, bool rightToLeft)
+    {
+        var words = AllDrawn();
+        foreach (var word in words.Values) word.RightToLeft = rightToLeft;
+        using var preview = SKBitmap.Decode(BadgeRenderer.Preview(new BadgeWordSet(code, code, words)));
+        int Red(int from, int to)
+        {
+            var count = 0;
+            for (var y = 300; y < preview.Height; y++)
+                for (var x = from; x < to; x++)
+                    if (preview.GetPixel(x, y).Red > preview.GetPixel(x, y).Blue + 100) count++;
+            return count;
+        }
+        Assert.Equal(rightToLeft, Red(preview.Width - 40, preview.Width) > Red(0, 40));
     }
 }

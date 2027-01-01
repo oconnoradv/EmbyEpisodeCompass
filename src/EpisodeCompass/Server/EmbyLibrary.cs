@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EpisodeCompass.Badges;
 using EpisodeCompass.Core;
 using EpisodeCompass.Providers;
 using MediaBrowser.Controller.Entities;
@@ -100,6 +101,36 @@ namespace EpisodeCompass.Server
                 Set(item, MetadataProviders.Imdb, ids.Imdb);
                 item.UpdateToRepository(ItemUpdateType.MetadataEdit);
             }
+        }
+
+        private static readonly ImageType[] BadgedTypes = { ImageType.Primary, ImageType.Thumb };
+
+        public IReadOnlyList<ArtworkIssue> GetUnbadgeableArtwork(LocalSeries series)
+        {
+            var ancestors = series.ItemIds.Select(long.Parse).ToArray();
+            var items = ancestors.Select(id => libraryManager.GetItemById(id)).OfType<Series>().Cast<BaseItem>()
+                .Concat(libraryManager.GetItemList(new InternalItemsQuery
+                {
+                    IncludeItemTypes = new[] { nameof(Season) },
+                    Recursive = true,
+                    AncestorIds = ancestors
+                }).OfType<Season>());
+
+            var issues = new List<ArtworkIssue>();
+            foreach (var item in items)
+            {
+                var season = (item as Season)?.IndexNumber;
+                if (item is Season && !season.HasValue) continue;
+                foreach (var type in BadgedTypes)
+                {
+                    var image = item.GetImageInfo(type, 0);
+                    // Remote images have no local file; Emby downloads them before they are shown.
+                    var format = image == null ? null : ArtworkFormat.Detect(image.Path);
+                    if (format == null || ArtworkFormat.CanBadge(format)) continue;
+                    issues.Add(new ArtworkIssue { ItemId = Id(item), Season = season, ImageType = type.ToString(), Format = format });
+                }
+            }
+            return issues.OrderBy(i => i.Season ?? -1).ThenBy(i => i.ImageType, StringComparer.Ordinal).ToList();
         }
 
         private static void Set(BaseItem item, MetadataProviders provider, string value)

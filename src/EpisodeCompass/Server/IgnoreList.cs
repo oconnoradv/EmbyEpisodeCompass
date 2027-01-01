@@ -57,7 +57,8 @@ namespace EpisodeCompass.Server
             }
         }
 
-        private static IEnumerable<string> Keys(LocalSeries series)
+        /// <summary>Emby item IDs and TVDB/IMDb IDs of a series; shared with <see cref="AcceptedGaps"/>.</summary>
+        internal static IEnumerable<string> Keys(LocalSeries series)
         {
             yield return "item:" + series.ItemId;
             foreach (var id in series.ItemIds)

@@ -105,12 +105,32 @@
             .ecActivity::before { content: ""; width: .55em; height: .55em; flex: none; border-radius: 50%; background: currentColor; }
             @keyframes ecActivityPulse { 50% { background-color: #ffcb71; } }
             @media (prefers-reduced-motion: reduce) { .ecActivity { animation: none; } }
+            .ecToneIgnored { opacity: .7; border-style: dashed; }
+            .ecEpisodeList { margin-top: .4em; }
+            .ecEpisodeList .ecRow > button { margin: 0; }
+            .ecListPick { flex: 0 1 18em; }
+            .ecAttention { margin: .3em 0 0; padding-inline-start: 1.4em; font-size: .9em; }
+            .ecLanguageNotice { margin: 0 0 1em; padding: .6em .8em; border: 2px solid #80808060; border-radius: .5em; }
+            .ecLanguageNotice[hidden] { display: none; }
+            .ecBadgeBox { margin: 1em 0; }
+            .ecBadgeBox .ecField { max-width: 24em; }
+            .ecBadgeLayout { display: flex; flex-wrap: wrap; gap: 1em; align-items: flex-start; }
+            .ecBadgeLayout > div { flex: 1 1 20em; min-width: 0; }
+            .ecBadgePreview { width: 150px; height: 225px; flex: none; border-radius: .3em; }
+            .ecBadgePreview[hidden] { display: none; }
+            .ecOverride { align-items: flex-end; margin-top: .4em; }
+            .ecOverride > button { margin: 0; }
+            .ecOverride > .ecNote { flex: 1 1 100%; }
+            .ecDraft { font-weight: 600; }
+            .ecDraft[hidden] { display: none; }
+            .ecGaps { margin-top: .4em; }
+            .ecGaps button { margin: .3em 0 0; }
+            .ecGap { display: flex; margin: .2em 0; }
         </style>
-
         <div class="ecBar" aria-hidden="true"></div>
         <header class="ecHeader">
             <div class="ecBrand">
-                <svg class="ecLogo" viewBox="0 0 72 72" role="img" aria-label="Compass finding a missing episode">
+                <svg class="ecLogo" viewBox="0 0 72 72" role="img" aria-label="Compass finding a missing episode" data-l10n-attrs="aria-label">
                     <circle cx="36" cy="36" r="33.5" fill="none" stroke="#32bba6" stroke-width="3" />
                     <g fill="#32bba6">
                         <rect x="31.5" y="5.5" width="9" height="9" rx="2.5" transform="rotate(15 36 36)" />
@@ -135,138 +155,164 @@
                 </svg>
                 <div>
                     <h2>EpisodeCompass</h2>
-                    <p>Independent Emby plugin</p>
+                    <p data-l10n>Independent Emby plugin</p>
                 </div>
             </div>
             <div class="ecVersion">
                 <span id="ecVersion"></span>
-                <a href="https://github.com/oconnoradv/EmbyEpisodeCompass" target="_blank" rel="noopener noreferrer" aria-label="About EpisodeCompass on GitHub (opens in a new tab)">About</a>
+                <a href="https://github.com/oconnoradv/EmbyEpisodeCompass" target="_blank" rel="noopener noreferrer" aria-label="About EpisodeCompass on GitHub (opens in a new tab)" data-l10n data-l10n-attrs="aria-label">About</a>
             </div>
         </header>
+        <p class="ecLanguageNotice" id="ecLanguageNotice" hidden></p>
         <div class="ecPinned" id="ecPinned">
         <div class="ecLockRow">
             <p class="ecNotice" id="ecNotice" role="status" aria-live="polite" hidden></p>
             <label class="ecLockToggle">
-                <span>Settings</span>
-                <input type="checkbox" role="switch" id="ecLock" aria-label="Lock settings" aria-describedby="ecNotice" checked disabled />
+                <span data-l10n>Settings</span>
+                <input type="checkbox" role="switch" id="ecLock" aria-label="Lock settings" data-l10n-attrs="aria-label" aria-describedby="ecNotice" checked disabled />
                 <span class="ecLockTrack" aria-hidden="true"></span>
                 <span class="ecLockState" id="ecLockState" aria-hidden="true">Checking</span>
             </label>
             <details class="ecLockHelp">
-                <summary aria-label="About the settings lock">ⓘ</summary>
-                <p>Unlock to change settings. Until they are first saved, settings open unlocked. After that they lock when this page opens and after saving. They cannot be changed while a scan is running. Scans can be started while locked.</p>
+                <summary aria-label="About the settings lock" data-l10n-attrs="aria-label">ⓘ</summary>
+                <p data-l10n>Unlock to change settings. Until they are first saved, settings open unlocked. After that they lock when this page opens and after saving. They cannot be changed while a scan is running. Scans can be started while locked.</p>
             </details>
         </div>
         </div>
 
         <details class="ecPanel" id="ecPanel" open>
-        <summary>Settings<span class="ecPanelState" id="ecPanelState" role="status" aria-live="polite"></span></summary>
+        <summary><span data-l10n>Settings</span><span class="ecPanelState" id="ecPanelState" role="status" aria-live="polite"></span></summary>
         <form id="ecSettings">
             <fieldset class="ecFields" id="ecFields" disabled>
             <div class="inputContainer" data-since="1">
-                <input is="emby-input" type="url" id="ecSonarrUrl" label="Sonarr URL (optional)" autocomplete="off" />
-                <div class="fieldDescription">Optional. TVmaze is used by default. To use Sonarr, enter the address you open it with, for example <code>http://sonarr.example:8989</code>. Shows that are not in Sonarr still use TVmaze.</div>
+                <input is="emby-input" type="url" id="ecSonarrUrl" label="Sonarr URL (optional)" data-l10n-attrs="label" autocomplete="off" />
+                <div class="fieldDescription"><span data-l10n>Optional. TVmaze is used by default. To use Sonarr, enter the address you open it with, for example:</span> <code>http://sonarr.example:8989</code>. <span data-l10n>Shows that are not in Sonarr still use TVmaze.</span></div>
             </div>
             <div class="inputContainer" data-since="1">
-                <input is="emby-input" type="password" id="ecSonarrKey" label="Sonarr API key" autocomplete="new-password" />
+                <input is="emby-input" type="password" id="ecSonarrKey" label="Sonarr API key" data-l10n-attrs="label" autocomplete="new-password" />
                 <div class="fieldDescription" id="ecKeyNote"></div>
             </div>
             <label class="checkboxContainer">
                 <input is="emby-checkbox" type="checkbox" id="ecClearKey" />
-                <span>Remove the saved API key</span>
+                <span data-l10n>Remove the saved API key</span>
             </label>
             <label class="checkboxContainer" data-since="1">
                 <input is="emby-checkbox" type="checkbox" id="ecSpecials" />
-                <span>Include specials (season 0)</span>
+                <span data-l10n>Include specials (season 0)</span>
             </label>
             <label class="checkboxContainer" data-since="1">
                 <input is="emby-checkbox" type="checkbox" id="ecMissingBadges" />
-                <span>Show missing-episode badges on series and season posters</span>
+                <span data-l10n>Show missing-episode badges on series and season posters</span>
             </label>
             <label class="checkboxContainer" data-since="1">
                 <input is="emby-checkbox" type="checkbox" id="ecUpcomingBadges" />
-                <span>Show upcoming-episode badges on series and season posters</span>
+                <span data-l10n>Show upcoming-episode badges on series and season posters</span>
             </label>
             <label class="checkboxContainer" data-since="2">
                 <input is="emby-checkbox" type="checkbox" id="ecCurrentSeason" />
-                <span>Series posters count the current season only (season posters are unaffected)</span>
+                <span data-l10n>Series posters count the current season only (season posters are unaffected)</span>
             </label>
             <label class="checkboxContainer" data-since="3">
                 <input is="emby-checkbox" type="checkbox" id="ecContinuingBadge" />
-                <span>Show a Continuing badge on series posters</span>
+                <span data-l10n>Show a Continuing badge on series posters</span>
             </label>
             <label class="checkboxContainer" data-since="3">
                 <input is="emby-checkbox" type="checkbox" id="ecEndedBadge" />
-                <span>Show an Ended badge on series posters</span>
+                <span data-l10n>Show an Ended badge on series posters</span>
             </label>
+            <div class="ecBadgeBox" id="ecBadgeLanguageBox" data-since="4">
+                <div class="ecBadgeLayout">
+                    <div>
+                        <label class="ecField"><span data-l10n>Badge language</span><select id="ecBadgeLanguage"></select></label>
+                        <div class="fieldDescription">
+                            <p><span class="ecDraft" id="ecBadgeDraft" hidden><span data-l10n>AI-drafted</span> &middot; <a href="#" class="button-link ecReportCorrection" data-l10n>Report a correction</a></span></p>
+                            <p data-l10n>Every user sees badges in this language: they are drawn into the shared poster images, not per user.</p>
+                            <p data-l10n>Posters refresh without a new scan, but some apps keep showing cached artwork for a while.</p>
+                            <p data-l10n>English and German use the plugin's own lettering. Other languages are drawn by this page with your browser's fonts when you save, and badges stay in English until then. Words other than English and German are AI-drafted.</p>
+                            <p class="ecNote" id="ecBadgeNote" role="status" aria-live="polite"></p>
+                        </div>
+                        <details>
+                            <summary data-l10n>Your own words (optional)</summary>
+                            <p class="ecNote" data-l10n>Leave a field empty to use the bundled word. Your words are drawn with this browser's fonts when you save.</p>
+                            <div id="ecOverrideFields"></div>
+                        </details>
+                    </div>
+                    <div>
+                        <img class="ecBadgePreview" id="ecBadgePreview" alt="Badge preview" data-l10n-attrs="alt" hidden />
+                        <div class="ecNote" id="ecPreviewNote"></div>
+                    </div>
+                </div>
+            </div>
             </fieldset>
             <!-- Outside the fieldset so Save can explain why nothing changes while settings are locked. -->
             <div class="ecRow">
-                <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
-                <button is="emby-button" type="button" class="raised button-submit" id="ecTest" disabled><span>Test Sonarr connection</span></button>
+                <button is="emby-button" type="submit" class="raised button-submit"><span data-l10n>Save</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecTest" disabled><span data-l10n>Test Sonarr connection</span></button>
             </div>
         </form>
         </details>
 
         <details class="ecSection ecPanel" id="ecScanPanel" open>
-            <summary>Scan <span class="ecActivity" id="ecScanBadge" hidden>Scanning</span><span class="ecPanelState" id="ecScanSummary" role="status" aria-live="polite">Loading...</span></summary>
+            <summary><span data-l10n>Scan</span> <span class="ecActivity" id="ecScanBadge" hidden data-l10n>Scanning</span><span class="ecPanelState" id="ecScanSummary" role="status" aria-live="polite" data-l10n>Loading...</span></summary>
             <div class="ecActions">
-                <button is="emby-button" type="button" class="raised button-submit" id="ecScanAll"><span>Scan all series now</span></button>
-                <button is="emby-button" type="button" class="raised button-submit hide" id="ecCancel"><span>Cancel scan</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecScanAll"><span data-l10n>Scan all series now</span></button>
+                <button is="emby-button" type="button" class="raised button-submit hide" id="ecCancel"><span data-l10n>Cancel scan</span></button>
             </div>
             <div class="ecStatus">
-                <div id="ecScanState" role="status" aria-live="polite">Loading...</div>
-                <progress class="ecProgress hide" id="ecProgress" max="100" value="0" aria-label="Scan progress"></progress>
+                <div id="ecScanState" role="status" aria-live="polite" data-l10n>Loading...</div>
+                <progress class="ecProgress hide" id="ecProgress" max="100" value="0" aria-label="Scan progress" data-l10n-attrs="aria-label"></progress>
                 <div id="ecFailures" class="ecNote"></div>
             </div>
-            <div class="ecNote">A scheduled task, <em>Scan TV series availability</em>, also runs daily; change its schedule under Scheduled Tasks.</div>
+            <div class="ecNote" data-l10n>A scheduled task, Scan TV series availability, also runs daily; change its schedule under Scheduled Tasks.</div>
         </details>
 
-        <details class="ecPanel">
-            <summary>Support<span class="ecPanelState">Report a problem or request an enhancement</span></summary>
+        <details class="ecPanel" id="ecSupport">
+            <summary><span data-l10n>Support</span><span class="ecPanelState" data-l10n>Report a problem or request an enhancement</span></summary>
             <div class="ecActions">
-                <button is="emby-button" type="button" class="raised button-submit" id="ecReportBug"><span>Report a problem</span></button>
-                <button is="emby-button" type="button" class="raised button-submit" id="ecReportIdea"><span>Request an enhancement</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportBug"><span data-l10n>Report a problem</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportIdea"><span data-l10n>Request an enhancement</span></button>
             </div>
-            <div class="ecNote">You review the text first and submit it on GitHub with your own account. <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyEpisodeCompass/issues" target="_blank" rel="noopener noreferrer">Browse existing issues</a></div>
+            <div class="ecNote"><span data-l10n>You review the text first and submit it on GitHub with your own account.</span> <a is="emby-linkbutton" class="button-link" href="https://github.com/oconnoradv/EmbyEpisodeCompass/issues" target="_blank" rel="noopener noreferrer" data-l10n>Browse existing issues</a></div>
         </details>
 
         <section class="ecSection" aria-labelledby="ecSeriesTitle">
             <div class="ecSectionHead">
-                <h2 class="ecTitle" id="ecSeriesTitle">Series</h2>
+                <h2 class="ecTitle" id="ecSeriesTitle" data-l10n>Series</h2>
                 <span id="ecSummary" class="ecNote"></span>
             </div>
             <div class="ecFilters">
-                <label class="ecField"><span>Show</span>
+                <label class="ecField"><span data-l10n>Show</span>
                     <select id="ecFilter">
-                        <option value="missing" selected>Incomplete (missing aired episodes)</option>
-                        <option value="upcoming">Upcoming episodes</option>
-                        <option value="unknown">Unknown or stale</option>
-                        <option value="attention" id="ecAttentionOption">Needs attention</option>
-                        <option value="complete">Complete</option>
-                        <option value="all">All series</option>
+                        <option value="missing" selected data-l10n>Incomplete (missing aired episodes)</option>
+                        <option value="upcoming" data-l10n>Upcoming episodes</option>
+                        <option value="unknown" data-l10n>Unknown or stale</option>
+                        <option value="attention" id="ecAttentionOption" data-l10n>Needs attention</option>
+                        <option value="complete" data-l10n>Complete</option>
+                        <option value="artwork" id="ecArtworkOption" data-l10n>Artwork without badges</option>
+                        <option value="ignored" id="ecIgnoredOption" data-l10n>Ignored</option>
+                        <option value="all" data-l10n>All series</option>
                     </select>
                 </label>
-                <label class="ecField"><span>Find</span><input type="search" id="ecSearch" placeholder="Series name" /></label>
+                <label class="ecField"><span data-l10n>Find</span><input type="search" id="ecSearch" placeholder="Series name" data-l10n-attrs="placeholder" /></label>
             </div>
             <div id="ecSeries"></div>
-            <button is="emby-button" type="button" class="raised button-submit hide" id="ecMore"><span>Show more</span></button>
-            <div class="ecNote ecAttribution">Episode data from <a is="emby-linkbutton" class="button-link" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> is licensed under <a is="emby-linkbutton" class="button-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</div>
+            <button is="emby-button" type="button" class="raised button-submit hide" id="ecMore"><span data-l10n>Show more</span></button>
+            <div class="ecNote ecAttribution"><span data-l10n>Episode data from TVmaze is licensed under CC BY-SA 4.0.</span> <a is="emby-linkbutton" class="button-link" href="https://www.tvmaze.com" target="_blank" rel="noopener noreferrer">TVmaze</a> &middot; <a is="emby-linkbutton" class="button-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></div>
         </section>
 
         <dialog class="ecDialog" id="ecReportDialog" aria-labelledby="ecReportTitle">
             <h3 id="ecReportTitle">Report a problem</h3>
             <p class="ecNote" id="ecReportHelp"></p>
             <label class="ecField"><span id="ecReportLabel">What happened?</span><textarea id="ecReportText" rows="4" maxlength="3000"></textarea></label>
-            <label class="ecField"><span>Issue text (this is everything that will be sent)</span><textarea id="ecReportPreview" rows="12" readonly></textarea></label>
+            <label class="ecField"><span data-l10n>Issue text (this is everything that will be sent)</span><textarea id="ecReportPreview" rows="12" readonly></textarea></label>
             <label class="checkboxContainer">
                 <input is="emby-checkbox" type="checkbox" id="ecReportReviewed" />
-                <span>I reviewed the issue text. GitHub issues are public.</span>
+                <span data-l10n>I reviewed the issue text. GitHub issues are public.</span>
             </label>
             <div class="ecNote" id="ecReportState" role="status" aria-live="polite"></div>
             <div class="ecActions">
-                <a is="emby-linkbutton" class="raised button-submit hide" id="ecReportOpen" target="_blank" rel="noopener noreferrer"><span>Open GitHub issue</span></a>
-                <button is="emby-button" type="button" class="raised button-submit" id="ecReportClose"><span>Close</span></button>
+                <a is="emby-linkbutton" class="raised button-submit hide" id="ecReportOpen" target="_blank" rel="noopener noreferrer"><span data-l10n>Open GitHub issue</span></a>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecReportClose"><span data-l10n>Close</span></button>
             </div>
         </dialog>
 
@@ -276,7 +322,7 @@
             <p class="ecNote" id="ecApplyNote"></p>
             <div class="ecActions">
                 <button is="emby-button" type="button" class="raised button-submit" id="ecApplyConfirm"><span>Update ID</span></button>
-                <button is="emby-button" type="button" class="raised button-submit" id="ecApplyCancel"><span>Cancel</span></button>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecApplyCancel"><span data-l10n>Cancel</span></button>
             </div>
         </dialog>
     </div>

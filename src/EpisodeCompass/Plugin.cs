@@ -25,12 +25,14 @@ namespace EpisodeCompass
             TvMazeIds = new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json"));
             Ignored = new IgnoreList(Path.Combine(folder, "ignored.json"));
             EpisodeLists = new EpisodeListPins(Path.Combine(folder, "episode-lists.json"));
+            AcceptedGaps = new AcceptedGaps(Path.Combine(folder, "accepted-gaps.json"));
+            BadgeWords = new Badges.BadgeWordStore(Path.Combine(folder, "badge-words.json"));
             Library = new EmbyLibrary(libraryManager);
             TvMaze = new TvMazeClient();
             Scans = new ScanService(Library, Settings, Results, TvMaze,
                 s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey), () => DateTimeOffset.UtcNow,
                 message => { Logger.Warn(message); Diagnostics.Add("WARN", message); },
-                message => Diagnostics.Add("INFO", message), TvMazeIds, Ignored, EpisodeLists);
+                message => Diagnostics.Add("INFO", message), TvMazeIds, Ignored, EpisodeLists, AcceptedGaps);
             Instance = this;
         }
 
@@ -49,6 +51,8 @@ namespace EpisodeCompass
         internal TvMazeIds TvMazeIds { get; }
         internal IgnoreList Ignored { get; }
         internal EpisodeListPins EpisodeLists { get; }
+        internal AcceptedGaps AcceptedGaps { get; }
+        internal Badges.BadgeWordStore BadgeWords { get; }
         internal TvMazeClient TvMaze { get; }
         internal ILocalLibrary Library { get; }
         internal ScanService Scans { get; }
@@ -74,6 +78,21 @@ namespace EpisodeCompass
                 {
                     Name = "EpisodeCompassJs",
                     EmbeddedResourcePath = "EpisodeCompass.Configuration.configPage.js"
+                },
+                new PluginPageInfo
+                {
+                    Name = "EpisodeCompassLocalizationJs",
+                    EmbeddedResourcePath = "EpisodeCompass.Configuration.Localization.localization.js"
+                },
+                new PluginPageInfo
+                {
+                    Name = "EpisodeCompassDeJs",
+                    EmbeddedResourcePath = "EpisodeCompass.Configuration.Catalogs.de.js"
+                },
+                new PluginPageInfo
+                {
+                    Name = "EpisodeCompassJaJs",
+                    EmbeddedResourcePath = "EpisodeCompass.Configuration.Catalogs.ja.js"
                 }
             };
         }

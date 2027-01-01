@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using EpisodeCompass.Badges;
 using EpisodeCompass.Core;
 using EpisodeCompass.Providers;
 using MediaBrowser.Common;
@@ -28,6 +29,50 @@ namespace EpisodeCompass.Server
         public bool SeriesBadgeCurrentSeasonOnly { get; set; }
         public bool ShowContinuingBadge { get; set; }
         public bool ShowEndedBadge { get; set; }
+        /// <summary>A bundled badge language code; null keeps the saved one.</summary>
+        public string BadgeLanguage { get; set; }
+        /// <summary>The four words of a language without built-in lettering, drawn by the browser; by kind.</summary>
+        public Dictionary<string, WordBitmap> BadgeWords { get; set; }
+    }
+
+    [Route("/EpisodeCompass/BadgeWord", "POST")]
+    public class SetBadgeWord : IReturn<MessageDto>
+    {
+        /// <summary>missing, upcoming, continuing or ended.</summary>
+        public string Kind { get; set; }
+        /// <summary>Null clears the override, so the bundled word is used again.</summary>
+        public WordBitmap Word { get; set; }
+    }
+
+    [Route("/EpisodeCompass/BadgePreview", "POST")]
+    public class GetBadgePreview : IReturn<PreviewDto>
+    {
+        public string BadgeLanguage { get; set; }
+        /// <summary>Words drawn for a language without built-in lettering; null uses the saved ones.</summary>
+        public Dictionary<string, WordBitmap> BadgeWords { get; set; }
+        /// <summary>Overrides to show instead of the saved ones, by kind.</summary>
+        public Dictionary<string, WordBitmap> Overrides { get; set; }
+        /// <summary>Saved overrides to leave out, by kind.</summary>
+        public List<string> Cleared { get; set; }
+    }
+
+    public class PreviewDto
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; }
+        /// <summary>A PNG data URL.</summary>
+        public string Image { get; set; }
+        /// <summary>The language the preview is drawn in; English when the chosen one has no drawn words.</summary>
+        public string Language { get; set; }
+    }
+
+    public class BadgeLanguageDto
+    {
+        public string Code { get; set; }
+        public bool Reviewed { get; set; }
+        public bool RightToLeft { get; set; }
+        public bool BuiltIn { get; set; }
+        public Dictionary<string, string> Words { get; set; }
     }
 
     [Route("/EpisodeCompass/Badge", "POST")]
@@ -89,6 +134,16 @@ namespace EpisodeCompass.Server
         public bool Ignored { get; set; }
     }
 
+    [Route("/EpisodeCompass/AcceptGaps", "POST")]
+    public class SetAcceptedGaps : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        /// <summary>True to accept the listed missing episodes; false to stop accepting them.</summary>
+        public bool Accept { get; set; }
+        /// <summary>Episode keys from the series result; null with Accept false removes every accepted gap.</summary>
+        public List<string> Keys { get; set; }
+    }
+
     [Route("/EpisodeCompass/EpisodeList", "POST")]
     public class SetEpisodeList : IReturn<MessageDto>
     {
@@ -141,6 +196,17 @@ namespace EpisodeCompass.Server
         public bool SeriesBadgeCurrentSeasonOnly { get; set; }
         public bool ShowContinuingBadge { get; set; }
         public bool ShowEndedBadge { get; set; }
+        /// <summary>The saved badge language; null until an administrator saves one.</summary>
+        public string BadgeLanguage { get; set; }
+        /// <summary>The language badges are drawn in now.</summary>
+        public string DrawnLanguage { get; set; }
+        public List<BadgeLanguageDto> BadgeLanguages { get; set; }
+        /// <summary>Override words by kind, with the text each shows.</summary>
+        public Dictionary<string, string> BadgeOverrides { get; set; }
+        /// <summary>Saved overrides that are unusable, so the bundled word is drawn.</summary>
+        public List<string> InvalidOverrides { get; set; }
+        /// <summary>Why the chosen badge language was not applied; null when it was.</summary>
+        public string BadgeNote { get; set; }
         public bool ScanNeeded { get; set; }
         public string Version { get; set; }
         public int ReviewedRevision { get; set; }
@@ -177,6 +243,10 @@ namespace EpisodeCompass.Server
     [Authenticated(Roles = "Admin")]
     public class ApiService : IService
     {
+        internal static readonly string PluginVersion =
+            ((System.Reflection.AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(ApiService).Assembly,
+                typeof(System.Reflection.AssemblyInformationalVersionAttribute)))?.InformationalVersion
+            ?? typeof(ApiService).Assembly.GetName().Version.ToString(3);
         private static Plugin Plugin => Plugin.Instance ?? throw new InvalidOperationException("EpisodeCompass is not loaded.");
 
         private readonly ITaskManager tasks;
@@ -202,7 +272,7 @@ namespace EpisodeCompass.Server
 
             var details = new List<string>
             {
-                "EpisodeCompass " + typeof(ApiService).Assembly.GetName().Version.ToString(3),
+                "EpisodeCompass " + PluginVersion,
                 "Emby Server " + host.ApplicationVersion + " (" + Environment.OSVersion.Platform + ")"
             };
             if (!request.Enhancement)
@@ -231,6 +301,16 @@ namespace EpisodeCompass.Server
             var saved = ReadSavedOrDefault();
             var url = (request.SonarrUrl ?? "").Trim();
             if (url.Length > 0) SonarrClient.ParseUrl(url);
+            string badgeNote = null;
+            var language = saved.BadgeLanguage;
+            var requested = Badges.BadgeLanguages.Find(request.BadgeLanguage);
+            if (request.BadgeLanguage != null && requested == null)
+                badgeNote = "That badge language is not available; the previous badge language was kept.";
+            else if (requested != null && (Badges.BadgeLanguages.IsBuiltIn(requested.Code) ||
+                (request.BadgeWords == null && Plugin.BadgeWords.RenderedLanguage == requested.Code)))
+                language = requested.Code;
+            else if (requested != null && request.BadgeWords == null)
+                badgeNote = "The badge words for that language were not drawn, so the previous badge words were kept.";
             var updated = new Settings
             {
                 SonarrUrl = url,
@@ -241,14 +321,72 @@ namespace EpisodeCompass.Server
                 SeriesBadgeCurrentSeasonOnly = request.SeriesBadgeCurrentSeasonOnly,
                 ShowContinuingBadge = request.ShowContinuingBadge,
                 ShowEndedBadge = request.ShowEndedBadge,
+                BadgeLanguage = language,
                 ReviewedRevision = Settings.CurrentRevision
             };
             Plugin.SettingsLock.Save(ScanRunning, () =>
             {
+                if (requested != null && request.BadgeWords != null && !Badges.BadgeLanguages.IsBuiltIn(requested.Code))
+                {
+                    var words = request.BadgeWords.Where(p => p.Value != null).ToDictionary(p => p.Key, p => new WordBitmap
+                    {
+                        Text = p.Value.Text, Width = p.Value.Width, Pixels = p.Value.Pixels, RightToLeft = requested.RightToLeft
+                    });
+                    try
+                    {
+                        Plugin.BadgeWords.SetRendered(requested.Code, words);
+                        updated.BadgeLanguage = requested.Code;
+                    }
+                    catch (ArgumentException error)
+                    {
+                        badgeNote = "The badge words were not saved, so the previous ones are still used. " + error.Message;
+                    }
+                }
                 Plugin.Settings.Write(updated);
                 Plugin.Results.NoteSettingsChange(saved, updated);
             });
-            return ToDto(Plugin.Settings.Read());
+            var dto = ToDto(Plugin.Settings.Read());
+            dto.BadgeNote = badgeNote;
+            return dto;
+        }
+
+        public object Post(SetBadgeWord request)
+        {
+            try
+            {
+                Plugin.SettingsLock.Change(ScanRunning, () => Plugin.BadgeWords.SetOverride(request.Kind, request.Word));
+            }
+            catch (Exception error) when (error is InvalidOperationException || error is ArgumentException)
+            {
+                return new MessageDto { Message = error.Message };
+            }
+            return new MessageDto { Success = true };
+        }
+
+        public object Post(GetBadgePreview request)
+        {
+            var saved = ReadSavedOrDefault();
+            var code = Badges.BadgeLanguages.Find(request.BadgeLanguage)?.Code ?? saved.BadgeLanguage;
+            var language = Badges.BadgeLanguages.Find(code);
+            var rendered = request.BadgeWords?.Where(p => p.Value != null).ToDictionary(p => p.Key, p => new WordBitmap
+            {
+                Text = p.Value.Text, Width = p.Value.Width, Pixels = p.Value.Pixels, RightToLeft = language?.RightToLeft == true
+            });
+            var problems = new List<string>();
+            foreach (var word in (rendered ?? new Dictionary<string, WordBitmap>()).Concat(
+                request.Overrides ?? new Dictionary<string, WordBitmap>()))
+            {
+                string problem = null;
+                if (word.Value != null && word.Value.Decode(out problem) == null) problems.Add(word.Key + ": " + problem);
+            }
+            var words = Plugin.BadgeWords.Preview(code, rendered, request.Overrides, request.Cleared);
+            return new PreviewDto
+            {
+                Success = problems.Count == 0,
+                Message = problems.Count == 0 ? null : string.Join(" ", problems),
+                Image = "data:image/png;base64," + Convert.ToBase64String(Badges.BadgeRenderer.Preview(words)),
+                Language = words.Language
+            };
         }
 
         public object Post(SetBadge request)
@@ -376,6 +514,41 @@ namespace EpisodeCompass.Server
             {
                 Success = true,
                 Message = "The series is no longer ignored. " +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
+        }
+
+        public object Post(SetAcceptedGaps request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            var keys = request.Keys == null ? null : new HashSet<string>(request.Keys.Where(k => k != null), StringComparer.Ordinal);
+            List<EpisodeRef> chosen = null;
+            if (request.Accept)
+            {
+                if (keys == null || keys.Count == 0) return new MessageDto { Message = "Select at least one missing episode to accept." };
+                // Only episodes the last scan reported as missing can be accepted.
+                chosen = (Plugin.Results.Find(series.ItemId)?.Gaps ?? new List<EpisodeRef>()).Where(g => keys.Contains(g.Key)).ToList();
+                if (chosen.Count == 0)
+                    return new MessageDto { Message = "Those episodes are no longer missing. Scan the series and try again." };
+            }
+            try
+            {
+                Plugin.SettingsLock.Change(ScanRunning, () =>
+                {
+                    if (request.Accept) Plugin.AcceptedGaps.Accept(series, chosen);
+                    else Plugin.AcceptedGaps.Remove(series, keys);
+                });
+            }
+            catch (InvalidOperationException error)
+            {
+                return new MessageDto { Message = error.Message };
+            }
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = (request.Accept ? "Accepted " + chosen.Count + " missing episode(s) as known gaps. " : "The gaps are no longer accepted. ") +
                     (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
             };
         }
@@ -529,8 +702,17 @@ namespace EpisodeCompass.Server
             SeriesBadgeCurrentSeasonOnly = s.SeriesBadgeCurrentSeasonOnly,
             ShowContinuingBadge = s.ShowContinuingBadge,
             ShowEndedBadge = s.ShowEndedBadge,
+            BadgeLanguage = s.BadgeLanguage,
+            DrawnLanguage = Plugin.BadgeWords.For(s.BadgeLanguage).Language,
+            BadgeLanguages = Badges.BadgeLanguages.All.Select(l => new BadgeLanguageDto
+            {
+                Code = l.Code, Reviewed = l.Reviewed, RightToLeft = l.RightToLeft,
+                BuiltIn = Badges.BadgeLanguages.IsBuiltIn(l.Code), Words = l.Words
+            }).ToList(),
+            BadgeOverrides = Plugin.BadgeWords.OverrideTexts(),
+            InvalidOverrides = Plugin.BadgeWords.InvalidOverrides(),
             ScanNeeded = Plugin.Results.ScanNeeded(s),
-            Version = typeof(ApiService).Assembly.GetName().Version.ToString(3),
+            Version = PluginVersion,
             ReviewedRevision = s.ReviewedRevision,
             CurrentRevision = Settings.CurrentRevision,
             Locked = Plugin.SettingsLock.IsLocked(ScanRunning)

@@ -15,7 +15,7 @@ namespace EpisodeCompass.Core
         private enum AirState { Aired, Upcoming, Unknown }
 
         public static void Compare(SeriesResult result, ExpectedSeries expected, IReadOnlyList<LocalEpisode> local,
-            bool includeSpecials, DateTimeOffset now)
+            bool includeSpecials, DateTimeOffset now, ICollection<string> accepted = null, string listScope = null)
         {
             result.Source = expected.Source;
             result.SourceUrl = expected.SourceUrl;
@@ -23,6 +23,10 @@ namespace EpisodeCompass.Core
             result.Airing = expected.Status;
             result.Seasons = new List<SeasonResult>();
             result.Message = null;
+            result.Gaps = new List<EpisodeRef>();
+            result.AcceptedGaps = new List<EpisodeRef>();
+            result.AcceptedNowAvailable = new List<string>();
+            var gaps = new List<EpisodeRef>();
 
             var wanted = expected.Episodes.Where(e => includeSpecials || !IsSpecial(e)).ToList();
             var numbered = wanted.Where(e => e.Number.HasValue)
@@ -78,6 +82,20 @@ namespace EpisodeCompass.Core
                     continue;
                 }
                 Track(pair.Key.Season, air, available, pair.Key.Number);
+                var reference = Reference(pair.Value, pair.Key.Season, pair.Key.Number, expected.Source, listScope);
+                if (accepted != null && accepted.Contains(reference.Key))
+                {
+                    if (available) result.AcceptedNowAvailable.Add(reference.Key);
+                    else if (air == AirState.Aired)
+                    {
+                        // A known gap the administrator accepted: aired, but neither missing nor in badges.
+                        season.Aired++;
+                        season.Accepted++;
+                        result.AcceptedGaps.Add(reference);
+                        continue;
+                    }
+                }
+                if (!available && air == AirState.Aired) gaps.Add(reference);
                 Count(season, air, available, pair.Key.Number);
             }
 
@@ -137,6 +155,8 @@ namespace EpisodeCompass.Core
             }
 
             result.Seasons = seasons.Values.ToList();
+            // Only gaps still reported as missing can be accepted; those made unverified above cannot.
+            result.Gaps = gaps.Where(g => seasons[g.Season].MissingEpisodes.Contains(g.Number.Value)).ToList();
             result.Missing = result.Seasons.Sum(s => s.Missing);
             result.Upcoming = result.Seasons.Sum(s => s.Upcoming);
             result.UnknownDate = result.Seasons.Sum(s => s.UnknownDate);
@@ -318,6 +338,21 @@ namespace EpisodeCompass.Core
         }
 
         private static bool IsSpecial(ExpectedEpisode episode) => episode.IsSpecial || episode.Season == 0;
+
+        /// <summary>
+        /// A TVmaze episode ID identifies the same episode in every list. Without one, the key includes the source
+        /// and list, so switching to another numbering never silently accepts a different episode.
+        /// </summary>
+        internal static EpisodeRef Reference(ExpectedEpisode episode, int season, int number, string source, string listScope) =>
+            new EpisodeRef
+            {
+                Key = episode.SourceId.HasValue
+                    ? "tvmaze:" + episode.SourceId.Value
+                    : (source ?? "source").ToLowerInvariant() + ":" + (listScope ?? "aired") + ":s" + season + "e" + number,
+                Season = season,
+                Number = number,
+                Title = episode.Title
+            };
 
         private static void Count(SeasonResult season, AirState air, bool available, int? number)
         {

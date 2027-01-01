@@ -21,6 +21,12 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 - Adds missing/upcoming badges, and optional Continuing/Ended badges, to series and season posters. Original artwork
   is not changed.
 - Lists series that need attention (unmatched or unverified) and suggests TVDB/IMDb IDs on request.
+- Matches files by episode number, then by original air date, then by title, and explains on the series card when a
+  match was not by number.
+- Reads each series' Emby display order and, for TVmaze, picks a DVD or other alternate episode list when the evidence
+  clearly supports it.
+- Lets you ignore a series entirely.
+- Control panel in English, German and Japanese (Japanese is AI-drafted); poster badges in the language you choose.
 - Scans daily on a schedule, on demand for everything or for one series, and about two minutes after episode files are
   added or removed (including for newly added series, once a full scan has completed).
 - Resumes an interrupted full scan: one started within 6 hours skips series that were already checked, unless the
@@ -55,12 +61,37 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Current season only | Off by default: a series poster counts every season. When on, it counts only the latest regular season that has started airing, plus upcoming episodes of later seasons. Older seasons and specials are left out. Season posters and the plugin page are unaffected. |
 | Continuing badge | On by default. Shown on series posters only, when the source says the show is continuing. |
 | Ended badge | Off by default. Shown on series posters only, when the source says the show has ended. |
+| Badge language | The language of the words on poster badges, for every user. See below. |
 
 Saving locks the settings; use the **Settings** switch to unlock them. **Save** while locked changes nothing and says
 so. Messages such as this, save results and errors appear in a highlighted box beside the switch. Starting a scan also
 locks them. When a saved
 change needs a new scan (Sonarr URL, specials, or a replaced Sonarr key after failures), the **Scan** section opens and
 turns orange until a full scan finishes.
+
+### Control panel language
+
+The plugin page follows the administrator's Emby display language: German for `de`, Japanese for `ja`, English
+otherwise, with a note in your language that the page is shown in English. The Japanese text is AI-drafted and says so,
+with a link to report corrections. Server messages are translated where the page knows them and otherwise shown in
+English.
+
+### Badge language
+
+Badges are drawn into the shared poster images, so everyone sees the same language; Emby gives image enhancers no
+user. The setting lists every Emby display language. English and German use the plugin's own stroke lettering. All
+other languages ship only as AI-drafted text (marked **AI-drafted**, with a link to report corrections): when you save,
+the plugin page draws the four words (Missing, Upcoming, Continuing, Ended) with your browser's fonts and sends them to
+the server as small raw grayscale pixel maps. No font data is bundled, and the server never decodes an uploaded image.
+Until a language has been drawn and saved, badges stay in English. If your browser has no font for a script, the page
+says so and keeps the previous badges; save again from a browser or device that shows the words.
+
+On a new install the setting suggests your Emby display language (English if it has no badge words) and stays
+highlighted until saved. After an upgrade it stays English and is highlighted once. The saved value is used from then
+on; if your display language differs, the page only notes it. The preview shows the four badges exactly as the server
+draws them, with the count on the right for right-to-left languages. Under **Your own words** you can replace any of the
+four words; an empty field uses the bundled word, and a saved word that cannot be used falls back to the bundled word
+with an explanation. Posters refresh without a new scan, but some apps keep showing cached artwork for a while.
 
 ### Turning badges off for one series or season
 
@@ -89,6 +120,22 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
   rejects the key, the scan fails and says so; it does not silently switch to TVmaze.
 - Only episodes Emby has in its library count. Run an Emby library scan after adding files.
 - Multi-episode files (for example `S01E02-E03`) count for every episode they cover.
+- Files are matched by season and episode number first. Files whose numbers the source does not list are then matched
+  by original air date and finally by title. Unambiguous matches are made first; when a file could be one of several
+  episodes (for example two that aired the same day), those episodes are reported as unverified, never as missing or
+  complete. Episodes matched by date or title are listed on the card under **Needs attention**.
+- The plugin reads each series' Emby display order (Aired, DVD or Absolute). When it differs from the source's order,
+  the card says so. Sonarr has no DVD order, and TVmaze has no Absolute list; absolute-order series rely on air-date and
+  title matching or your review.
+- For TVmaze series whose Emby display order is DVD, or whose numbering conflicts, the plugin checks TVmaze's alternate
+  episode lists (DVD release, verbatim order, premieres). It tries the list matching Emby's order first and scores each
+  list and the aired order by how many of your files have their number confirmed by title or original air date. It
+  switches only with enough evidence and a clear margin, never by the smallest missing count; otherwise it keeps the
+  aired order and offers the better list as a one-click suggestion. Episodes an incomplete list leaves out are checked
+  against the aired list or reported as unverified. The card shows the choice, for example *TVmaze DVD release
+  (Network), automatic, 12 of 12 files confirmed by title or air date*. **Episode list** pins a list, or the aired
+  order, for that series; unpinned choices are re-evaluated on every scan and a change is noted on the card. A Sonarr
+  series that needs an alternate list uses TVmaze for it, and the card says so.
 - When Emby and the source appear to number a season differently, the gap is reported as unverified, not missing.
   An episode you have a file for counts as aired. Episodes you do not have that lack an air date are reported as
   unknown, except in a later season of a continuing series that has not
@@ -99,11 +146,12 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 ## Series that need attention
 
 Series cards are outlined red when the state is **Unknown** or an ended series is missing episodes, orange when there
-are unverified episodes, blue when the series is continuing or has upcoming episodes and green when complete, in that
-order of priority. Other series keep a plain outline. The state labels and the Continuing poster badge use the same blue and green.
+are unverified episodes or other reasons to review the series (files matched by date or title, or differing episode
+orders), blue when the series is continuing or has upcoming episodes and green when complete, in that
+order of priority. Ignored series have a dashed outline. Other series keep a plain outline. The state labels and the Continuing poster badge use the same blue and green.
 
-Choose **Needs attention** under **Show** to list scanned series that are unknown or have unverified episodes, each with
-the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**
+Choose **Needs attention** under **Show** to list scanned series that are unknown, have unverified episodes or have
+other reasons to review, each with the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**
 looks for a Sonarr series in a folder of the same name, or otherwise searches TVmaze by title. It shows up to three
 matches that would change the ID, each with its poster when the source has one.
 
@@ -121,10 +169,40 @@ If no suggestion fits, enter a TVmaze show ID or its page address (`https://www.
 series with that show, even when Sonarr is configured or the show has no TVDB or IMDb ID. Emby's metadata does not
 change. **Remove TVmaze match** on the series card undoes it, as does saving a suggested ID to Emby.
 
+## Ignoring a series
+
+**Ignore** on a series card (settings unlocked) leaves the series out of scans and removes its poster badges. The
+ignore list is stored by Emby item ID and by TVDB and IMDb ID, so it survives a library re-import and also covers
+copies of the series in other libraries that share its TVDB or IMDb ID. Choose **Ignored** under **Show** to see
+ignored series and **Restore** them; a restored series is scanned again. The list changes only after it has been saved.
+
+## Accepting known gaps
+
+When a series will never be complete (for example a lost or unreleased episode), open **Accept these gaps** on its card
+(settings unlocked) and accept all listed missing episodes or only the ones you select. Accepted episodes no longer count
+as missing or appear in badges, so a series whose only gaps are accepted shows as complete or up to date. The series is
+still scanned, and any other missing episode, including one that airs later, is still reported. The card shows how many
+gaps are accepted and lists them; **Undo** removes one and **Undo all** removes them all. Acceptance is stored per
+episode, by TVmaze episode ID (the same in TVmaze's alternate lists) or otherwise by source, episode list and
+season/episode number, under the same series keys as the ignore list, so it survives a library re-import and restarts.
+A change of source therefore never silently accepts a different episode. An accepted episode that later appears in Emby
+is dropped from the list. Only episodes reported as missing can be accepted, not unverified ones.
+
+## Artwork without badges
+
+Badges are drawn only on JPEG and PNG images, because the WebP decoder in some Emby Server versions has a known
+vulnerability (CVE-2023-4863). Each scan checks the poster (Primary) and thumb of the series and its seasons by reading
+the first bytes of each local image file, not its extension, and never decodes it. **Show > Artwork without badges**
+lists series with an image in another format (for example WebP, AVIF or GIF); the card names each image and its
+format, with a **View in Emby** link. To show badges, open the item in Emby, choose **Edit images**, replace the image
+with a JPEG or PNG image, then scan the series; the entry clears after that scan. The plugin never changes artwork
+itself. Images Emby has not saved locally are not checked.
+
 ## Privacy
 
 Scanning sends TVDB or IMDb IDs, or a TVmaze ID you chose, to TVmaze (and requests to your Sonarr server, if
-configured). **Suggest an ID** also sends that series' title to TVmaze, only when you select it. Your browser then loads
+configured). For series with a numbering mismatch it also asks TVmaze for that show's alternate episode lists, using the
+same rate limiting and cache. **Suggest an ID** also sends that series' title to TVmaze, only when you select it. Your browser then loads
 the suggested posters directly from TVmaze, or from the image host Sonarr links to. There is no telemetry.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
@@ -144,12 +222,16 @@ is pattern based, so read the text before submitting. Issues are public; report 
 ## Limitations
 
 - Badges are drawn on JPEG and PNG artwork only. WebP and other formats keep their original artwork, because the
-  WebP decoder in some Emby Server versions has a known vulnerability.
+  WebP decoder in some Emby Server versions has a known vulnerability. Such artwork is listed under **Artwork without
+  badges** (see below).
 - Posters in Emby clients that cache artwork may update late.
 - Home rows that show a series backdrop or an episode still (for example Continue Watching for a series with no Thumb
   image) have no badge.
-- Badges rely on Emby's server-side image enhancement; they were verified through the server image API and web app, not
-  on TV or mobile clients.
+- Badges rely on Emby's server-side image enhancement. They were verified through the server image API and web app;
+  the owner reports they work on iOS and Apple TV (manual check, not automated). Android, Android TV and other TV
+  clients are untested.
+- Badge words other than English and German, and the Japanese control panel, are AI-drafted and have not been reviewed
+  by native speakers. Please report corrections through **Support**.
 
 ## Build
 

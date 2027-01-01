@@ -60,6 +60,18 @@ namespace EpisodeCompass.Core
     /// <summary>Episode orders Emby can display (Series.DisplayOrder), plus the TVmaze alternate lists.</summary>
     public enum EpisodeOrder { Aired, Dvd, Absolute, Other }
 
+    /// <summary>
+    /// One source episode. Key identifies it across scans: the TVmaze episode ID when there is one (also for
+    /// alternate lists, which link to the aired episode), otherwise the source, list and season/episode number.
+    /// </summary>
+    public sealed class EpisodeRef
+    {
+        public string Key { get; set; }
+        public int Season { get; set; }
+        public int? Number { get; set; }
+        public string Title { get; set; }
+    }
+
     public sealed class SeasonResult
     {
         public int Number { get; set; }
@@ -71,6 +83,8 @@ namespace EpisodeCompass.Core
         public int Upcoming { get; set; }
         public int UnknownDate { get; set; }
         public int Unverified { get; set; }
+        /// <summary>Aired episodes missing from Emby that the administrator accepted as known gaps.</summary>
+        public int Accepted { get; set; }
         /// <summary>Episodes matched to an Emby file by air date or by title because the numbers differ.</summary>
         public int MatchedByDate { get; set; }
         public int MatchedByTitle { get; set; }
@@ -98,6 +112,19 @@ namespace EpisodeCompass.Core
         public string Change { get; set; }
     }
 
+    /// <summary>A series or season image that Emby shows without a badge because it is not JPEG or PNG.</summary>
+    public sealed class ArtworkIssue
+    {
+        /// <summary>The Emby item (series or season) whose image it is.</summary>
+        public string ItemId { get; set; }
+        /// <summary>Null for the series itself.</summary>
+        public int? Season { get; set; }
+        /// <summary>Primary (poster) or Thumb.</summary>
+        public string ImageType { get; set; }
+        /// <summary>The format found from the file's first bytes, for example WebP.</summary>
+        public string Format { get; set; }
+    }
+
     public sealed class SeriesResult
     {
         public string ItemId { get; set; }
@@ -121,7 +148,15 @@ namespace EpisodeCompass.Core
         public EpisodeListChoice EpisodeList { get; set; }
         /// <summary>Reasons to review the series even though nothing is unverified, such as differing episode orders.</summary>
         public List<string> Attention { get; set; } = new List<string>();
+        /// <summary>Aired episodes missing from Emby, which the administrator can accept as known gaps.</summary>
+        public List<EpisodeRef> Gaps { get; set; } = new List<EpisodeRef>();
+        /// <summary>Missing episodes the administrator accepted; they count as neither missing nor in badges.</summary>
+        public List<EpisodeRef> AcceptedGaps { get; set; } = new List<EpisodeRef>();
+        /// <summary>Accepted episodes that are now in Emby, so their acceptance is no longer needed.</summary>
+        internal List<string> AcceptedNowAvailable { get; set; } = new List<string>();
         public List<SeasonResult> Seasons { get; set; } = new List<SeasonResult>();
+        /// <summary>Posters and thumbs that cannot show a badge; checked on every scan of the series.</summary>
+        public List<ArtworkIssue> UnbadgeableArtwork { get; set; } = new List<ArtworkIssue>();
         public string Message { get; set; }
         public DateTimeOffset? LastAttempt { get; set; }
         /// <summary>When the season data above was computed. Older than LastAttempt if the last refresh failed.</summary>

@@ -20,10 +20,15 @@ namespace EpisodeCompass.Server
         public bool ShowContinuingBadge { get; set; } = true;
         public bool ShowEndedBadge { get; set; }
         /// <summary>
+        /// Badge word language for every user, because badges are drawn into shared cached artwork. Null until an
+        /// administrator saves it; badges are English until then.
+        /// </summary>
+        public string BadgeLanguage { get; set; }
+        /// <summary>
         /// Raise this when a setting is added, and mark its field with the same data-since value,
         /// so administrators are prompted to review it.
         /// </summary>
-        public const int CurrentRevision = 3;
+        public const int CurrentRevision = 4;
 
         /// <summary>The settings revision an administrator last saved; 0 if never saved.</summary>
         public int ReviewedRevision { get; set; }
