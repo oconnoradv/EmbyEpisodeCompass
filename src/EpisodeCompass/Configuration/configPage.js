@@ -425,8 +425,12 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         return block;
     }
 
+    // Ignored series keep the colour of their last result, with a dashed outline.
     function cardTone(view, series) {
-        if (isIgnored(view, series)) return ' ecToneIgnored';
+        return categoryTone(series) + (isIgnored(view, series) ? ' ecToneIgnored' : '');
+    }
+
+    function categoryTone(series) {
         if (series.State === 'Unknown') return ' ecToneUnknown';
         if (series.Airing === 'Ended' && series.Missing > 0) return ' ecToneMissing';
         if (needsAttention(series)) return ' ecToneAttention';

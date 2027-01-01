@@ -311,7 +311,7 @@ define({
     "Blue: still airing or has upcoming episodes": "青: 放送中、または今後のエピソードあり",
     "Green: complete": "緑: 完全",
     "Grey: not scanned yet, or nothing to report": "灰色: 未スキャン、または報告事項なし",
-    "Dashed: ignored": "破線: 無視",
+    "Dashed: ignored, in the colour of its last result": "破線: 無視（色は最後の結果のもの）",
     "Artwork without badges": "バッジを表示できない画像",
     "Artwork without badges ({count})": "バッジを表示できない画像 ({count})",
     "No series have artwork that cannot show a badge.": "バッジを表示できない画像を持つシリーズはありません。",

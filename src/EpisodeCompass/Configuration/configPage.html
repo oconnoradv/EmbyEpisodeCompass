@@ -130,7 +130,11 @@
             .ecLegend { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: .3em 1.2em; margin: 0; padding: 0; list-style: none; font-size: .85em; opacity: .85; }
             .ecLegend li { display: inline-flex; align-items: center; gap: .4em; }
             .ecSwatch { width: 1.4em; height: .9em; flex: none; box-sizing: border-box; border: 2px solid rgba(128,128,128,.35); border-radius: .25em; }
-            .ecSwatch.ecToneIgnored { opacity: 1; border-color: #9e9e9e; }
+            .ecDashes { display: inline-flex; flex-direction: column; justify-content: space-between; width: 1.4em; height: 1em; flex: none; }
+            .ecDashes i { display: block; border-top: 2px dashed #d32f2f; }
+            .ecDashes i + i { border-top-color: #e8892c; }
+            .ecDashes i + i + i { border-top-color: #8e24aa; }
+            .ecDashes i + i + i + i { border-top-color: #757575; }
             .ecSwatch.ecToneMissing { background: #d32f2f; border-color: #d32f2f; }
             .ecSwatch.ecToneUnknown { background: #8e24aa; border-color: #8e24aa; }
             .ecSwatch.ecToneAttention { background: #e8892c; border-color: #e8892c; }
@@ -303,7 +307,7 @@
                     <li><span class="ecSwatch ecToneContinuing" aria-hidden="true"></span><span data-l10n>Blue: still airing or has upcoming episodes</span></li>
                     <li><span class="ecSwatch ecToneComplete" aria-hidden="true"></span><span data-l10n>Green: complete</span></li>
                     <li><span class="ecSwatch ecTonePlain" aria-hidden="true"></span><span data-l10n>Grey: not scanned yet, or nothing to report</span></li>
-                    <li><span class="ecSwatch ecToneIgnored" aria-hidden="true"></span><span data-l10n>Dashed: ignored</span></li>
+                    <li><span class="ecDashes" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-l10n>Dashed: ignored, in the colour of its last result</span></li>
                 </ul>
             </div>
             <div class="ecFilters">

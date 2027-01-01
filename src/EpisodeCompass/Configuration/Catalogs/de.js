@@ -311,7 +311,7 @@ define({
     "Blue: still airing or has upcoming episodes": "Blau: läuft noch oder hat kommende Folgen",
     "Green: complete": "Grün: vollständig",
     "Grey: not scanned yet, or nothing to report": "Grau: noch nicht gescannt oder nichts zu melden",
-    "Dashed: ignored": "Gestrichelt: ignoriert",
+    "Dashed: ignored, in the colour of its last result": "Gestrichelt: ignoriert, in der Farbe des letzten Ergebnisses",
     "Artwork without badges": "Bilder ohne Plaketten",
     "Artwork without badges ({count})": "Bilder ohne Plaketten ({count})",
     "No series have artwork that cannot show a badge.": "Keine Serie hat Bilder, die keine Plakette zeigen können.",
