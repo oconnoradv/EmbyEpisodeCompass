@@ -130,11 +130,13 @@
             .ecLegend { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: .3em 1.2em; margin: 0; padding: 0; list-style: none; font-size: .85em; opacity: .85; }
             .ecLegend li { display: inline-flex; align-items: center; gap: .4em; }
             .ecSwatch { width: 1.4em; height: .9em; flex: none; box-sizing: border-box; border: 2px solid rgba(128,128,128,.35); border-radius: .25em; }
-            .ecDashes { display: inline-flex; flex-direction: column; justify-content: space-between; width: 1.4em; height: 1em; flex: none; }
-            .ecDashes i { display: block; border-top: 2px dashed #d32f2f; }
-            .ecDashes i + i { border-top-color: #e8892c; }
-            .ecDashes i + i + i { border-top-color: #8e24aa; }
-            .ecDashes i + i + i + i { border-top-color: #757575; }
+            /* Exactly three dashes per line at any zoom, drawn rather than left to the browser's dashed border. */
+            .ecDashes { display: inline-flex; flex-direction: column; justify-content: space-between; width: 1.4em; height: .9em; flex: none; }
+            .ecDashes i { display: block; height: 2px; --ec-dash: #d32f2f;
+                background: linear-gradient(to right, var(--ec-dash) 0 24%, transparent 24% 38%, var(--ec-dash) 38% 62%, transparent 62% 76%, var(--ec-dash) 76% 100%); }
+            .ecDashes i + i { --ec-dash: #8e24aa; }
+            .ecDashes i + i + i { --ec-dash: #e8892c; }
+            @media (forced-colors: active) { .ecDashes i { forced-color-adjust: none; } }
             .ecSwatch.ecToneMissing { background: #d32f2f; border-color: #d32f2f; }
             .ecSwatch.ecToneUnknown { background: #8e24aa; border-color: #8e24aa; }
             .ecSwatch.ecToneAttention { background: #e8892c; border-color: #e8892c; }
@@ -313,7 +315,7 @@
                     <li><span class="ecSwatch ecToneContinuing" aria-hidden="true"></span><span data-l10n>Blue: still airing or has upcoming episodes</span></li>
                     <li><span class="ecSwatch ecToneComplete" aria-hidden="true"></span><span data-l10n>Green: complete</span></li>
                     <li><span class="ecSwatch ecTonePlain" aria-hidden="true"></span><span data-l10n>Grey: not scanned yet, or nothing to report</span></li>
-                    <li><span class="ecDashes" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span data-l10n>Dashed: ignored, in the colour of its last result</span></li>
+                    <li><span class="ecDashes" aria-hidden="true"><i></i><i></i><i></i></span><span data-l10n>Dashed: ignored, in the colour of its last result</span></li>
                 </ul>
             </div>
             <div class="ecFilters">
