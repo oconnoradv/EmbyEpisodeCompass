@@ -4,6 +4,9 @@
 
 # EpisodeCompass for Emby
 
+**Try it in your browser:** [interactive demo](https://www.oconnoradv.com/episode-compass-for-emby-plugin-demonstration/) (simulation with sample data; nothing to install).<br>
+More demos: [My Open-Source Software Demonstrations](https://www.oconnoradv.com/open-source-software-demonstrations/)
+
 A small Emby Server plugin that shows which TV episodes you are missing. It compares the episodes Emby can actually
 play with the episodes a source expects, and marks series and seasons on their posters. TV series only.
 
