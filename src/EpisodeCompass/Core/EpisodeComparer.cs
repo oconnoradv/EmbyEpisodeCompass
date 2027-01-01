@@ -393,6 +393,7 @@ namespace EpisodeCompass.Core
             if (season.Missing > 0) return CompletionState.Missing;
             if (season.Unverified > 0 || season.UnknownDate > 0) return CompletionState.Unknown;
             if (season.Aired == 0) return season.Upcoming > 0 ? CompletionState.NotAired : CompletionState.Unknown;
+            if (season.Available == 0 && season.Upcoming == 0) return CompletionState.Skipped;
             if (season.Upcoming > 0 || (latest && airing != AiringStatus.Ended)) return CompletionState.UpToDate;
             return CompletionState.Complete;
         }
@@ -405,6 +406,7 @@ namespace EpisodeCompass.Core
                 return CompletionState.Unknown;
             var aired = result.Seasons.Sum(s => s.Aired);
             if (aired == 0) return result.Upcoming > 0 ? CompletionState.NotAired : CompletionState.Unknown;
+            if (result.Upcoming == 0 && result.Seasons.All(s => s.Available == 0)) return CompletionState.Skipped;
             if (result.Upcoming > 0 || result.Airing != AiringStatus.Ended) return CompletionState.UpToDate;
             // Unlisted Emby episodes mean the source may be incomplete or numbered differently.
             return extras > 0 ? CompletionState.UpToDate : CompletionState.Complete;

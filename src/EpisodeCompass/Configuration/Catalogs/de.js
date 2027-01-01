@@ -50,6 +50,7 @@ define({
     "Close": "Schließen",
     "Compass finding a missing episode": "Kompass, der eine fehlende Folge findet",
     "Complete": "Vollständig",
+    "Skipped": "Übersprungen",
     "Completed": "Abgeschlossen",
     "Continuing": "Laufend",
     "Describe it first.": "Beschreiben Sie es zuerst.",

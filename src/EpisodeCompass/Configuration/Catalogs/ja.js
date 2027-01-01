@@ -50,6 +50,7 @@ define({
     "Close": "閉じる",
     "Compass finding a missing episode": "欠落エピソードを探すコンパス",
     "Complete": "完結",
+    "Skipped": "スキップ",
     "Completed": "完了",
     "Continuing": "継続中",
     "Describe it first.": "まず内容を記入してください。",

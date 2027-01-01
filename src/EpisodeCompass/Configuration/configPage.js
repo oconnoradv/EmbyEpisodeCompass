@@ -21,7 +21,8 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         Missing: 'Missing episodes',
         UpToDate: 'Up to date',
         Complete: 'Complete',
-        NotAired: 'Not yet aired'
+        NotAired: 'Not yet aired',
+        Skipped: 'Skipped'
     };
     var airingLabels = { Continuing: 'Ongoing', Ended: 'Ended', Upcoming: 'Upcoming series', Unknown: 'Airing status unknown' };
     var scanStates = { Completed: 'Completed', Failed: 'Failed', Cancelled: 'Cancelled' };

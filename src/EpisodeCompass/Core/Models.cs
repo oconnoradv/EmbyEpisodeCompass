@@ -16,7 +16,9 @@ namespace EpisodeCompass.Core
         /// <summary>All episodes are aired and available.</summary>
         Complete,
         /// <summary>Nothing has aired yet.</summary>
-        NotAired
+        NotAired,
+        /// <summary>None of the aired episodes are in Emby, and all of them were accepted as known gaps.</summary>
+        Skipped
     }
 
     public sealed class ExpectedEpisode

@@ -14,7 +14,8 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 
 ## What it does
 
-- Lists every series with its status: **Missing**, **Up to date**, **Complete**, **Not aired** or **Unknown**, plus
+- Lists every series with its status: **Missing**, **Up to date**, **Complete**, **Not aired**, **Skipped** (every
+  episode accepted as a known gap, none in Emby) or **Unknown**, plus
   whether the show is continuing or ended.
 - Shows missing aired episodes and upcoming episodes separately, per series and per season.
 - Uses [Sonarr](https://sonarr.tv) (optional) or [TVmaze](https://www.tvmaze.com) for the expected episode list.
@@ -180,7 +181,8 @@ ignored series and **Restore** them; a restored series is scanned again. The lis
 
 When a series will never be complete (for example a lost or unreleased episode), open **Accept these gaps** on its card
 (settings unlocked) and accept all listed missing episodes or only the ones you select. Accepted episodes no longer count
-as missing or appear in badges, so a series whose only gaps are accepted shows as complete or up to date. The series is
+as missing or appear in badges, so a series whose only gaps are accepted shows as complete or up to date. A season (or
+series) with none of its episodes in Emby, all of them accepted and none upcoming, shows as **Skipped** instead. The series is
 still scanned, and any other missing episode, including one that airs later, is still reported. The card shows how many
 gaps are accepted and lists them; **Undo** removes one and **Undo all** removes them all. Acceptance is stored per
 episode, by TVmaze episode ID (the same in TVmaze's alternate lists) or otherwise by source, episode list and

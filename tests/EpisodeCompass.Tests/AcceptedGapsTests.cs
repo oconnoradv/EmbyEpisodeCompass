@@ -25,6 +25,20 @@ public class AcceptedGapsTests
     }
 
     [Fact]
+    public void AFullyAcceptedSeasonWithNoFilesIsSkipped()
+    {
+        var result = Compare("TVmaze", new[] { Ep(1, 1, 11), Ep(2, 1, 21), Ep(2, 2, 22) }, new[] { Local(1, 1) },
+            "tvmaze:21", "tvmaze:22");
+        Assert.Equal(CompletionState.Complete, result.Seasons.Single(s => s.Number == 1).State);
+        Assert.Equal(CompletionState.Skipped, result.Seasons.Single(s => s.Number == 2).State);
+        Assert.Equal(CompletionState.Complete, result.State);
+
+        var none = Compare("TVmaze", new[] { Ep(1, 1, 11), Ep(1, 2, 12) }, Array.Empty<LocalEpisode>(), "tvmaze:11", "tvmaze:12");
+        Assert.Equal(CompletionState.Skipped, none.State);
+        Assert.Equal(0, none.Missing);
+    }
+
+    [Fact]
     public void AcceptedGapsLeaveTheSeriesComplete()
     {
         var result = Compare("TVmaze", new[] { Ep(1, 1, 11), Ep(1, 2, 12) }, new[] { Local(1, 1) }, "tvmaze:12");
