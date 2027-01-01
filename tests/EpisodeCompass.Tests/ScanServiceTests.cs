@@ -342,6 +342,140 @@ public class ScanServiceTests : IDisposable
     public void RejectsUnsafeSonarrUrls(string url) =>
         Assert.Throws<ProviderException>(() => SonarrClient.ParseUrl(url));
 
+    // Aired order Pilot, Bank, Storm, Finale; the DVD release swaps each pair.
+    private static readonly (string Title, string Date)[] Aired =
+        { ("Pilot", "2020-01-01"), ("Bank", "2020-01-08"), ("Storm", "2020-01-15"), ("Finale", "2020-01-22") };
+    private static readonly int[] DvdOrder = { 2, 1, 4, 3 };
+
+    private void TvMazeWithDvdList()
+    {
+        TvMazeShow(100);
+        tvMaze.On("/shows/7/episodes?specials=1", "[" + string.Join(",", Aired.Select((e, i) =>
+            $$"""{"id":{{70 + i}},"season":1,"number":{{i + 1}},"type":"regular","airdate":"{{e.Date}}","airstamp":"{{e.Date}}T12:00:00+00:00","name":"{{e.Title}}"}""")) + "]");
+        tvMaze.On("/shows/7/alternatelists",
+            """[{"id":9,"url":"https://www.tvmaze.com/alternatelists/9","dvd_release":true,"verbatim_order":false,"language":null,"network":null,"webChannel":null}]""");
+        tvMaze.On("/alternatelists/9/alternateepisodes?embed=episodes", "[" + string.Join(",", DvdOrder.Select((aired, i) =>
+            $$$"""{"id":{{{90 + i}}},"name":"","season":1,"number":{{{i + 1}}},"type":"regular","airdate":"","_embedded":{"episodes":[{"id":{{{69 + aired}}},"name":"{{{Aired[aired - 1].Title}}}","season":1,"number":{{{aired}}},"airdate":"{{{Aired[aired - 1].Date}}}","airstamp":"{{{Aired[aired - 1].Date}}}T12:00:00+00:00"}]}}""")) + "]");
+    }
+
+    // Files numbered in DVD order, carrying the titles Emby read for them.
+    private static LocalEpisode[] DvdFiles(int count) => DvdOrder.Take(count).Select((aired, i) => new LocalEpisode
+    {
+        Season = 1, Number = i + 1, Title = Aired[aired - 1].Title
+    }).ToArray();
+
+    [Theory]
+    [InlineData(EpisodeOrder.Dvd)]
+    [InlineData(EpisodeOrder.Aired)]
+    public async Task SwitchesToTheDvdListWhenTitlesConfirmEmbyNumbers(EpisodeOrder order)
+    {
+        TvMazeWithDvdList();
+        library.Add("1", order, DvdFiles(4));
+
+        var result = await Scan("1");
+
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Equal(0, result.Missing);
+        Assert.Equal(9, result.EpisodeList.ListId);
+        Assert.True(result.EpisodeList.Automatic);
+        Assert.Equal((4, 4), (result.EpisodeList.Confirmed, result.EpisodeList.Checked));
+        Assert.StartsWith("TVmaze DVD release", result.EpisodeList.Name);
+    }
+
+    [Fact]
+    public async Task TooLittleEvidenceKeepsAiredOrderAndSuggestsTheList()
+    {
+        TvMazeWithDvdList();
+        library.Add("1", EpisodeOrder.Dvd, DvdFiles(2));
+
+        var result = await Scan("1");
+
+        Assert.Null(result.EpisodeList.ListId);
+        Assert.False(result.EpisodeList.Automatic);
+        Assert.Equal(9, result.EpisodeList.SuggestedListId);
+        // Aired order with DVD-numbered files: the gaps cannot be called missing.
+        Assert.Equal(0, result.Missing);
+        Assert.Contains(result.Attention, a => a.Contains("DVD order"));
+    }
+
+    [Fact]
+    public async Task MatchingAiredNumbersNeverFetchAlternateLists()
+    {
+        TvMazeWithDvdList();
+        library.Add("1", EpisodeOrder.Aired, Aired.Select((e, i) => new LocalEpisode { Season = 1, Number = i + 1, Title = e.Title }).ToArray());
+
+        var result = await Scan("1");
+
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Null(result.EpisodeList);
+        Assert.DoesNotContain(tvMaze.Requests, r => r.Contains("alternate"));
+    }
+
+    [Fact]
+    public async Task PinnedListsOverrideTheAutomaticChoice()
+    {
+        TvMazeWithDvdList();
+        library.Add("1", EpisodeOrder.Dvd, DvdFiles(4));
+        var pins = new EpisodeListPins(Path.Combine(folder, "episode-lists.json"));
+        var pinned = new ScanService(library, settings, results,
+            new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask),
+            s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey, new HttpClient(sonarr)), () => DateTimeOffset.UtcNow,
+            _ => { }, pins: pins);
+
+        pins.Set(new[] { "1" }, EpisodeListPins.Aired);
+        await pinned.TryStart("1", true, CancellationToken.None);
+        Assert.True(results.Find("1").EpisodeList.Pinned);
+        Assert.Null(results.Find("1").EpisodeList.ListId);
+
+        pins.Set(new[] { "1" }, 42);
+        await pinned.TryStart("1", true, CancellationToken.None);
+        Assert.Contains("no longer exists", results.Find("1").Error);
+        Assert.Equal(42, new EpisodeListPins(Path.Combine(folder, "episode-lists.json")).Find(new[] { "1" }));
+    }
+
+    [Fact]
+    public async Task AbsoluteOrderIsMatchedByDateWithoutAlternateLists()
+    {
+        TvMazeWithDvdList();
+        library.Add("1", EpisodeOrder.Absolute, new LocalEpisode { Season = 1, Number = 1, Title = "Pilot" });
+
+        var result = await Scan("1");
+
+        Assert.DoesNotContain(tvMaze.Requests, r => r.Contains("alternate"));
+        Assert.Contains(result.Attention, a => a.Contains("absolute order"));
+        Assert.Equal(0, result.Missing);
+    }
+
+    [Fact]
+    public async Task IgnoredSeriesAreSkippedAndTheirResultsDropped()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        library.Add("2", "Copy", "100", null);
+        TvMazeShow(100);
+        await Scan();
+        Assert.NotNull(results.Find("1"));
+
+        var ignored = new IgnoreList(Path.Combine(folder, "ignored.json"));
+        var copy = library.GetSeries().Single(s => s.ItemId == "1");
+        ignored.Set(copy, true);
+        var skipping = new ScanService(library, settings, results,
+            new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask),
+            s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey, new HttpClient(sonarr)), () => DateTimeOffset.UtcNow,
+            _ => { }, ignored: new IgnoreList(Path.Combine(folder, "ignored.json")));
+
+        await skipping.TryStart(null, false, CancellationToken.None);
+
+        Assert.Null(results.Find("1"));
+        // The other library's copy shares the TVDB ID, so it is ignored too.
+        Assert.Null(results.Find("2"));
+        await skipping.TryStart("1", true, CancellationToken.None);
+        Assert.Equal(JobState.Completed, skipping.Status.State);
+        Assert.Null(results.Find("1"));
+
+        ignored.Set(copy, false);
+        Assert.False(new IgnoreList(Path.Combine(folder, "ignored.json")).Contains(copy));
+    }
+
     private sealed class FakeLibrary : ILocalLibrary
     {
         private readonly List<(LocalSeries Series, List<LocalEpisode> Episodes)> items = new();
@@ -349,6 +483,13 @@ public class ScanServiceTests : IDisposable
         public void Add(string id, string name, string tvdb, string imdb, params (int Season, int Number)[] episodes) =>
             items.Add((new LocalSeries { ItemId = id, ItemIds = new List<string> { id }, Name = name, Ids = new ExternalIds(tvdb, imdb) },
                 episodes.Select(e => new LocalEpisode { Season = e.Season, Number = e.Number }).ToList()));
+
+        public void Add(string id, EpisodeOrder order, params LocalEpisode[] episodes) =>
+            items.Add((new LocalSeries
+            {
+                ItemId = id, ItemIds = new List<string> { id }, Name = "Show " + id, Ids = new ExternalIds("100", null),
+                DisplayOrder = order
+            }, episodes.ToList()));
 
         public void Remove(string id) => items.RemoveAll(i => i.Series.ItemId == id);
         public Action OnGetSeries { get; set; }

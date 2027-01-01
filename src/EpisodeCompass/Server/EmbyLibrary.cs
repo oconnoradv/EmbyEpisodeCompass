@@ -31,9 +31,20 @@ namespace EpisodeCompass.Server
                 Name = item.Name,
                 Ids = new ExternalIds(item.GetProviderId(MetadataProviders.Tvdb), item.GetProviderId(MetadataProviders.Imdb)),
                 Folder = SonarrClient.FolderName(item.Path),
-                Year = item.ProductionYear
+                Year = item.ProductionYear,
+                DisplayOrder = Order(item.DisplayOrder)
             });
             return Merge(series);
+        }
+
+        private static EpisodeOrder Order(SeriesDisplayOrder order)
+        {
+            switch (order)
+            {
+                case SeriesDisplayOrder.Dvd: return EpisodeOrder.Dvd;
+                case SeriesDisplayOrder.Absolute: return EpisodeOrder.Absolute;
+                default: return EpisodeOrder.Aired;
+            }
         }
 
         /// <summary>Combines library copies of the same show so their episodes count together.</summary>
@@ -50,6 +61,7 @@ namespace EpisodeCompass.Server
                     continue;
                 }
                 first.ItemIds = copies.SelectMany(c => c.ItemIds).ToList();
+                if (copies.Any(c => c.DisplayOrder != first.DisplayOrder)) first.DisplayOrder = EpisodeOrder.Other;
                 first.Ids = new ExternalIds(copies.Select(c => c.Ids.Tvdb).FirstOrDefault(v => v.HasValue)?.ToString(),
                     copies.Select(c => c.Ids.Imdb).FirstOrDefault(v => v != null));
                 merged.Add(first);

@@ -218,6 +218,18 @@ namespace EpisodeCompass.Server
             }
         }
 
+        /// <summary>Drops the result covering any of these library items.</summary>
+        public void Remove(IEnumerable<string> itemIds)
+        {
+            lock (sync)
+            {
+                var all = Load();
+                foreach (var id in itemIds.Where(i => i != null && byItem.ContainsKey(i)).Select(i => byItem[i].ItemId).Distinct().ToList())
+                    all.Remove(id);
+                Index();
+            }
+        }
+
         public void RetainOnly(IEnumerable<string> ids)
         {
             var keep = new HashSet<string>(ids);

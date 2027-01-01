@@ -113,7 +113,7 @@ namespace EpisodeCompass.Badges
         private static BadgeSpec SpecFor(Plugin plugin, string seriesId, int? season)
         {
             var result = plugin.Results.Find(seriesId);
-            if (result == null) return null;
+            if (result == null || plugin.Ignored.ContainsIds(result.ItemIds.Concat(new[] { seriesId }))) return null;
             return BadgeSpec.For(result, season, plugin.Settings.Read(), DateTimeOffset.UtcNow,
                 plugin.BadgeOverrides.IsHidden(result.ItemIds, season));
         }

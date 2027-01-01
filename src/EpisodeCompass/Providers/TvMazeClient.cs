@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -21,8 +22,8 @@ namespace EpisodeCompass.Providers
         private readonly TimeSpan spacing;
         private readonly Func<TimeSpan, CancellationToken, Task> delay;
         private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
-        private readonly Dictionary<string, Tuple<DateTimeOffset, ExpectedSeries>> cache =
-            new Dictionary<string, Tuple<DateTimeOffset, ExpectedSeries>>();
+        private readonly Dictionary<string, Tuple<DateTimeOffset, object>> cache =
+            new Dictionary<string, Tuple<DateTimeOffset, object>>();
         private DateTimeOffset nextRequest = DateTimeOffset.MinValue;
 
         public TvMazeClient() : this(Http.Create(true), TimeSpan.FromMilliseconds(600), Task.Delay) { }
@@ -43,16 +44,14 @@ namespace EpisodeCompass.Providers
         public async Task<ExpectedSeries> GetAsync(ExternalIds ids, bool forceRefresh, CancellationToken token)
         {
             var key = ids.Tvdb + "|" + ids.Imdb;
-            lock (cache)
-                if (!forceRefresh && cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.Item1 < CacheLifetime)
-                    return hit.Item2;
+            if (Cached(key, forceRefresh, out ExpectedSeries hit)) return hit;
 
             var show = ids.Tvdb.HasValue
                 ? await GetJsonAsync("/lookup/shows?thetvdb=" + ids.Tvdb.Value, token).ConfigureAwait(false)
                 : null;
             if (show == null && ids.Imdb != null)
                 show = await GetJsonAsync("/lookup/shows?imdb=" + ids.Imdb, token).ConfigureAwait(false);
-            if (show == null) return Store(key, null);
+            if (show == null) return Store<ExpectedSeries>(key, null);
 
             using (show)
             {
@@ -70,9 +69,7 @@ namespace EpisodeCompass.Providers
         public async Task<ExpectedSeries> GetByIdAsync(int id, bool forceRefresh, CancellationToken token)
         {
             var key = "id:" + id;
-            lock (cache)
-                if (!forceRefresh && cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.Item1 < CacheLifetime)
-                    return hit.Item2;
+            if (Cached(key, forceRefresh, out ExpectedSeries hit)) return hit;
 
             using (var show = await GetJsonAsync("/shows/" + id, token).ConfigureAwait(false))
                 return Store(key, show == null ? null : await ReadSeriesAsync(show.RootElement, token).ConfigureAwait(false));
@@ -93,7 +90,8 @@ namespace EpisodeCompass.Providers
             {
                 Source = ProviderName,
                 SourceUrl = Http.Text(root, "url"),
-                Status = MapStatus(Http.Text(root, "status"))
+                Status = MapStatus(Http.Text(root, "status")),
+                TvMazeId = id.Value
             };
             using (var episodes = await GetJsonAsync("/shows/" + id.Value + "/episodes?specials=1", token).ConfigureAwait(false))
             {
@@ -107,6 +105,7 @@ namespace EpisodeCompass.Providers
                     var airDate = Http.Date(item, "airdate");
                     series.Episodes.Add(new ExpectedEpisode
                     {
+                        SourceId = Http.Number(item, "id"),
                         Season = special ? 0 : season.Value,
                         Number = special ? null : Http.Number(item, "number"),
                         // TVmaze fills airstamp with a placeholder when the date is unknown.
@@ -158,15 +157,123 @@ namespace EpisodeCompass.Providers
             return found;
         }
 
-        private ExpectedSeries Store(string key, ExpectedSeries series)
+        private T Store<T>(string key, T value) where T : class
         {
             lock (cache)
             {
                 if (cache.Count >= MaxCacheEntries) cache.Clear();
-                cache[key] = Tuple.Create(DateTimeOffset.UtcNow, series);
+                cache[key] = Tuple.Create(DateTimeOffset.UtcNow, (object)value);
+            }
+            return value;
+        }
+
+        private bool Cached<T>(string key, bool forceRefresh, out T value) where T : class
+        {
+            lock (cache)
+            {
+                if (!forceRefresh && cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.Item1 < CacheLifetime)
+                {
+                    value = hit.Item2 as T;
+                    return true;
+                }
+            }
+            value = null;
+            return false;
+        }
+
+        /// <summary>The show's alternate episode lists (for example its DVD order); empty when it has none.</summary>
+        public async Task<List<AlternateList>> GetAlternateListsAsync(int showId, bool forceRefresh, CancellationToken token)
+        {
+            var key = "lists:" + showId;
+            if (Cached(key, forceRefresh, out List<AlternateList> hit)) return hit;
+            var lists = new List<AlternateList>();
+            using (var document = await GetJsonAsync("/shows/" + showId + "/alternatelists", token).ConfigureAwait(false))
+            {
+                if (document != null && document.RootElement.ValueKind != JsonValueKind.Array)
+                    throw Bad("did not return a list of alternate episode lists.");
+                if (document != null)
+                    foreach (var item in document.RootElement.EnumerateArray())
+                    {
+                        var id = Http.Number(item, "id");
+                        if (!id.HasValue) continue;
+                        lists.Add(new AlternateList
+                        {
+                            Id = id.Value,
+                            Url = Http.Text(item, "url"),
+                            Dvd = Http.Flag(item, "dvd_release"),
+                            Name = AlternateList.Describe(item)
+                        });
+                    }
+            }
+            return Store(key, lists);
+        }
+
+        /// <summary>
+        /// One alternate list as an episode list. Alternate entries may have no title or date of their own, so the
+        /// original episode's title and air date are used. Aired episodes the list leaves out are added without a
+        /// number, so they can only be found by air date or title, or stay unverified.
+        /// </summary>
+        public async Task<ExpectedSeries> GetAlternateSeriesAsync(AlternateList list, ExpectedSeries aired, bool forceRefresh,
+            CancellationToken token)
+        {
+            var key = "alt:" + list.Id;
+            if (!Cached(key, forceRefresh, out List<ExpectedEpisode> episodes))
+            {
+                episodes = new List<ExpectedEpisode>();
+                using (var document = await GetJsonAsync("/alternatelists/" + list.Id + "/alternateepisodes?embed=episodes", token)
+                    .ConfigureAwait(false))
+                {
+                    if (document == null || document.RootElement.ValueKind != JsonValueKind.Array)
+                        throw Bad("did not return the episodes of an alternate list.");
+                    foreach (var item in document.RootElement.EnumerateArray())
+                    {
+                        var season = Http.Number(item, "season");
+                        if (!season.HasValue) continue;
+                        var original = item.TryGetProperty("_embedded", out var embedded) && embedded.ValueKind == JsonValueKind.Object &&
+                            embedded.TryGetProperty("episodes", out var originals) && originals.ValueKind == JsonValueKind.Array &&
+                            originals.GetArrayLength() > 0 ? originals[0] : default;
+                        var special = (Http.Text(item, "type") ?? Http.Text(original, "type") ?? "regular") != "regular";
+                        var airDate = Http.Date(original, "airdate");
+                        var name = Http.Text(item, "name");
+                        episodes.Add(new ExpectedEpisode
+                        {
+                            SourceId = Http.Number(original, "id"),
+                            Season = special ? 0 : season.Value,
+                            Number = special ? null : Http.Number(item, "number"),
+                            AirTime = airDate.HasValue ? Http.Time(original, "airstamp") : null,
+                            AirDate = airDate,
+                            Title = string.IsNullOrWhiteSpace(name) ? Http.Text(original, "name") : name,
+                            IsSpecial = special
+                        });
+                    }
+                }
+                Store(key, episodes);
+            }
+
+            var series = new ExpectedSeries
+            {
+                Source = ProviderName,
+                SourceUrl = aired.SourceUrl,
+                Status = aired.Status,
+                TvMazeId = aired.TvMazeId,
+                Order = list.Dvd ? EpisodeOrder.Dvd : EpisodeOrder.Other,
+                Episodes = episodes.Select(Copy).ToList()
+            };
+            var listed = new HashSet<int>(episodes.Where(e => e.SourceId.HasValue).Select(e => e.SourceId.Value));
+            foreach (var missing in aired.Episodes.Where(e => !e.IsSpecial && e.SourceId.HasValue && !listed.Contains(e.SourceId.Value)))
+            {
+                var copy = Copy(missing);
+                copy.Number = null;
+                series.Episodes.Add(copy);
             }
             return series;
         }
+
+        private static ExpectedEpisode Copy(ExpectedEpisode e) => new ExpectedEpisode
+        {
+            SourceId = e.SourceId, Season = e.Season, Number = e.Number, AirTime = e.AirTime, AirDate = e.AirDate,
+            Title = e.Title, IsSpecial = e.IsSpecial
+        };
 
         private static AiringStatus MapStatus(string status)
         {
@@ -219,5 +326,33 @@ namespace EpisodeCompass.Providers
     public sealed class AmbiguousMatchException : Exception
     {
         public AmbiguousMatchException(string message) : base(message) { }
+    }
+
+    /// <summary>A TVmaze alternate episode list, such as a DVD release order.</summary>
+    public sealed class AlternateList
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+        public string Url { get; set; }
+        public bool Dvd { get; set; }
+
+        internal static string Describe(JsonElement list)
+        {
+            string Named(string property)
+            {
+                var value = list.TryGetProperty(property, out var v) ? v : default;
+                return value.ValueKind == JsonValueKind.Object ? Http.Text(value, "name") : null;
+            }
+            var parts = new List<string>();
+            if (Http.Flag(list, "dvd_release")) parts.Add("DVD release");
+            if (Http.Flag(list, "verbatim_order")) parts.Add("verbatim order");
+            if (Http.Flag(list, "country_premiere")) parts.Add("country premiere");
+            if (Http.Flag(list, "streaming_premiere")) parts.Add("streaming premiere");
+            if (Http.Flag(list, "broadcast_premiere")) parts.Add("broadcast premiere");
+            if (Http.Flag(list, "language_premiere")) parts.Add("language premiere");
+            var where = Named("network") ?? Named("webChannel") ?? Http.Text(list, "language");
+            return "TVmaze " + (parts.Count == 0 ? "alternate list" : string.Join(", ", parts)) +
+                (where == null ? "" : " (" + where + ")");
+        }
     }
 }

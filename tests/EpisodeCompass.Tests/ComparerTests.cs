@@ -171,4 +171,73 @@ public class ComparerTests
         Assert.Equal(0, result.Missing);
         Assert.Equal(CompletionState.Unknown, result.State);
     }
+
+    private static LocalEpisode Dated(int season, int number, int days, string title = null) =>
+        new() { Season = season, Number = number, PremiereDate = Now.AddDays(days), Title = title };
+
+    [Fact]
+    public void FileNumberedDifferentlyIsMatchedByOriginalAirDate()
+    {
+        // Emby numbers the second episode E5; the source calls it E2.
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, -20), Ep(1, 2, -13) },
+            new[] { Dated(1, 1, -20), Dated(1, 5, -13) });
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Equal(1, result.MatchedByDate);
+        Assert.Contains("Season 1 E2 matched to Emby files by original air date", Assert.Single(result.Attention));
+    }
+
+    [Fact]
+    public void FileWithoutDateIsMatchedByTitle()
+    {
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, -20, "Arrival"), Ep(1, 2, -13, "The Long Night") },
+            new[] { Local(1, 1), Local(1, 9, title: "The long night") });
+        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Equal(1, result.MatchedByTitle);
+    }
+
+    [Fact]
+    public void SameDayEpisodesAreToldApartByTitle()
+    {
+        // E1 and E2 aired the same day and only E2 is in Emby, under another number.
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, -7, "First Half"), Ep(1, 2, -7, "Second Half") },
+            new[] { Dated(1, 7, -7, "Second Half") });
+        Assert.Equal(new[] { 1 }, result.Seasons.Single().MissingEpisodes);
+        Assert.Equal(1, result.MatchedByDate);
+    }
+
+    [Fact]
+    public void SameDayEpisodesThatCannotBeToldApartAreUnverifiedNotMissingOrComplete()
+    {
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, -7, "First Half"), Ep(1, 2, -7, "Second Half") },
+            new[] { Dated(1, 7, -7) });
+        Assert.Equal(0, result.Missing);
+        Assert.Equal(2, result.Unverified);
+        Assert.Equal(CompletionState.Unknown, result.State);
+        Assert.Contains("Season 1 E1-E2 not confirmed missing", result.Message);
+    }
+
+    [Fact]
+    public void TwoFilesClaimingOneEpisodeAreNotMatched()
+    {
+        var result = Compare(AiringStatus.Ended, new[] { Ep(1, 1, -7, "Pilot Episode") },
+            new[] { Dated(1, 8, -7), Dated(1, 9, -7) });
+        Assert.Equal(0, result.Missing);
+        Assert.Equal(1, result.Unverified);
+        Assert.Equal(0, result.MatchedByDate);
+    }
+
+    [Fact]
+    public void DifferingEpisodeOrderLeavesGapsUnverified()
+    {
+        var expected = new ExpectedSeries
+        {
+            Status = AiringStatus.Ended, Episodes = new() { Ep(1, 1), Ep(1, 2) },
+            NumberingNote = "Emby shows this series in DVD order."
+        };
+        var result = new SeriesResult();
+        EpisodeComparer.Compare(result, expected, new[] { Local(1, 1) }, false, Now);
+        Assert.Equal(0, result.Missing);
+        Assert.Equal(1, result.Unverified);
+        Assert.Equal("Emby shows this series in DVD order.", result.Seasons.Single().Note);
+    }
 }

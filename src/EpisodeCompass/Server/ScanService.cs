@@ -18,7 +18,8 @@ namespace EpisodeCompass.Server
         /// <summary>Name of the series folder on disk, and the year; used only to suggest missing IDs.</summary>
         public string Folder { get; set; }
         public int? Year { get; set; }
-        /// <summary>A TVmaze show chosen by hand; it takes precedence over matching by TVDB or IMDb ID.</summary>
+        /// <summary>Emby's display order for the series; Other when merged library copies disagree.</summary>
+        public EpisodeOrder DisplayOrder { get; set; } = EpisodeOrder.Aired;
     }
 
     public interface ILocalLibrary
@@ -61,6 +62,8 @@ namespace EpisodeCompass.Server
         private readonly Action<string> log;
         private readonly Action<string> note;
         private readonly TvMazeIds chosen;
+        private readonly IgnoreList ignored;
+        private readonly EpisodeListPins pins;
         private readonly object sync = new object();
         private ScanStatus status = new ScanStatus();
         private CancellationTokenSource running;
@@ -68,10 +71,12 @@ namespace EpisodeCompass.Server
 
         public ScanService(ILocalLibrary library, SettingsStore settings, ResultStore results, TvMazeClient tvMaze,
             Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log,
-            Action<string> note = null, TvMazeIds chosen = null)
+            Action<string> note = null, TvMazeIds chosen = null, IgnoreList ignored = null, EpisodeListPins pins = null)
         {
             this.note = note ?? (message => { });
             this.chosen = chosen;
+            this.ignored = ignored;
+            this.pins = pins;
             this.library = library;
             this.settings = settings;
             this.results = results;
@@ -154,11 +159,19 @@ namespace EpisodeCompass.Server
             {
                 var options = settings.Read();
                 var all = library.GetSeries();
-                var targets = itemIds == null ? all : all.Where(s => s.ItemIds.Any(itemIds.Contains)).ToList();
+                var eligible = ignored == null ? all : all.Where(s => !ignored.Contains(s)).ToList();
+                var targets = itemIds == null ? eligible : eligible.Where(s => s.ItemIds.Any(itemIds.Contains)).ToList();
                 if (itemIds != null && targets.Count == 0)
-                    throw new InvalidOperationException("That series was not found in Emby.");
+                {
+                    if (!all.Any(s => s.ItemIds.Any(itemIds.Contains)))
+                        throw new InvalidOperationException("That series was not found in Emby.");
+                    // Ignored series are left out, also when a library change asks for a refresh.
+                    note("Scan skipped: the series is ignored.");
+                    return;
+                }
                 Update(s => s.Total = targets.Count);
                 note("Scan started: " + targets.Count + " series, source " + (options.UsesSonarr ? "Sonarr with TVmaze fallback." : "TVmaze."));
+                if (itemIds == null && all.Count > eligible.Count) note(all.Count - eligible.Count + " ignored series skipped.");
                 var resumeFrom = itemIds == null ? BeginFullScan(options) : null;
 
                 if (options.UsesSonarr)
@@ -208,7 +221,7 @@ namespace EpisodeCompass.Server
 
                 if (itemIds == null)
                 {
-                    results.RetainOnly(all.Select(s => s.ItemId));
+                    results.RetainOnly(eligible.Select(s => s.ItemId));
                     results.LastFullScan = clock();
                     results.Unfinished = null;
                     results.ScannedWith = options.ScanFingerprint;
@@ -321,7 +334,19 @@ namespace EpisodeCompass.Server
             }
 
             if (expected != null)
-                EpisodeComparer.Compare(result, expected, library.GetEpisodes(series), options.IncludeSpecials, now);
+            {
+                var local = library.GetEpisodes(series);
+                var notes = new List<string>();
+                var previous = results.Find(series.ItemId)?.EpisodeList;
+                var choice = await ChooseListAsync(series, expected, local, options, previous, forceRefresh, notes, now, token)
+                    .ConfigureAwait(false);
+                expected = WithNote(choice.Series, NumberingNote(series.DisplayOrder, choice.Series));
+                EpisodeComparer.Compare(result, expected, local, options.IncludeSpecials, now);
+                result.DisplayOrder = series.DisplayOrder;
+                result.EpisodeList = choice.Choice;
+                if (expected.NumberingNote != null) notes.Insert(0, expected.NumberingNote);
+                result.Attention.InsertRange(0, notes);
+            }
             else
             {
                 result.State = CompletionState.Unknown;
@@ -330,6 +355,140 @@ namespace EpisodeCompass.Server
             result.LastSuccess = now;
             Store(result);
         }
+
+        // Source lists may be shared through the TVmaze cache, so they are copied rather than changed.
+        private static ExpectedSeries WithNote(ExpectedSeries s, string note) => new ExpectedSeries
+        {
+            Source = s.Source, SourceUrl = s.SourceUrl, SonarrSlug = s.SonarrSlug, Status = s.Status, Episodes = s.Episodes,
+            TvMazeId = s.TvMazeId, Order = s.Order, NumberingNote = note
+        };
+
+        /// <summary>Why Emby's numbers may not follow the chosen list; null when they should.</summary>
+        internal static string NumberingNote(EpisodeOrder display, ExpectedSeries expected)
+        {
+            var source = expected.Source ?? "the source";
+            switch (display)
+            {
+                case EpisodeOrder.Absolute:
+                    return "Emby shows this series in absolute order, which " + source +
+                        " does not list; files are matched by air date and title where possible.";
+                case EpisodeOrder.Other:
+                    return "Library copies of this series use different display orders in Emby.";
+                case EpisodeOrder.Dvd when expected.Order == EpisodeOrder.Aired:
+                    return "Emby shows this series in DVD order, but " + source + " numbers it in aired order.";
+                default:
+                    return null;
+            }
+        }
+
+        private sealed class ListResult
+        {
+            public ExpectedSeries Series;
+            public EpisodeListChoice Choice;
+        }
+
+        /// <summary>
+        /// Checks TVmaze alternate lists only when Emby's display order or the numbering suggests the aired order does
+        /// not fit, or when the administrator pinned a list. A pinned list that cannot be read fails the series; an
+        /// automatic check that fails keeps the aired order and says so.
+        /// </summary>
+        private async Task<ListResult> ChooseListAsync(LocalSeries series, ExpectedSeries expected,
+            IReadOnlyList<LocalEpisode> local, Settings options, EpisodeListChoice previous, bool forceRefresh,
+            List<string> notes, DateTimeOffset now, CancellationToken token)
+        {
+            var kept = new ListResult { Series = expected };
+            var pin = pins?.Find(series.ItemIds);
+            var aired = new ListCandidate { Name = expected.Source + " aired order", Series = expected,
+                MatchesDisplayOrder = series.DisplayOrder == EpisodeOrder.Aired };
+            EpisodeListChooser.Score(aired, local);
+
+            if (pin == EpisodeListPins.Aired)
+            {
+                kept.Choice = Choice(aired, true, false);
+                return kept;
+            }
+            var pinnedList = pin.HasValue;
+            if (!pinnedList)
+            {
+                if (series.DisplayOrder == EpisodeOrder.Absolute) return kept;
+                if (series.DisplayOrder == EpisodeOrder.Aired)
+                {
+                    // Titles or air dates that disagree with the file numbers also point to another order.
+                    var conflicts = aired.Checked >= EpisodeListChooser.MinConfirmed && !EpisodeListChooser.Enough(aired);
+                    var trial = new SeriesResult();
+                    EpisodeComparer.Compare(trial, expected, local, options.IncludeSpecials, now);
+                    if (!conflicts && trial.Unverified == 0 && trial.Attention.Count == 0) return kept;
+                }
+            }
+
+            var candidates = new List<ListCandidate>();
+            ExpectedSeries tvAired = expected.TvMazeId.HasValue ? expected : null;
+            try
+            {
+                if (tvAired == null && series.Ids.Any)
+                    tvAired = await tvMaze.GetAsync(series.Ids, forceRefresh, token).ConfigureAwait(false);
+                if (tvAired?.TvMazeId == null)
+                {
+                    if (pinnedList) throw new ProviderException(ProviderFailure.BadResponse, TvMazeClient.ProviderName,
+                        "the pinned episode list needs a TVmaze show, and none was found for this series.");
+                    notes.Add("TVmaze has no show for this series, so no alternate episode lists were checked.");
+                    return kept;
+                }
+                foreach (var list in await tvMaze.GetAlternateListsAsync(tvAired.TvMazeId.Value, forceRefresh, token)
+                    .ConfigureAwait(false))
+                {
+                    var alternate = await tvMaze.GetAlternateSeriesAsync(list, tvAired, forceRefresh, token).ConfigureAwait(false);
+                    var candidate = new ListCandidate
+                    {
+                        ListId = list.Id, Name = list.Name, Series = alternate,
+                        MatchesDisplayOrder = list.Dvd && series.DisplayOrder == EpisodeOrder.Dvd
+                    };
+                    EpisodeListChooser.Score(candidate, local);
+                    candidates.Add(candidate);
+                }
+            }
+            catch (AmbiguousMatchException error) when (!pinnedList)
+            {
+                notes.Add("Alternate episode lists were not checked: " + error.Message);
+                return kept;
+            }
+            catch (ProviderException error) when (!pinnedList)
+            {
+                notes.Add("Alternate episode lists could not be checked: " + error.Message);
+                return kept;
+            }
+
+            ListCandidate chosenList, suggestion = null;
+            if (pinnedList)
+            {
+                chosenList = candidates.FirstOrDefault(c => c.ListId == pin.Value);
+                if (chosenList == null)
+                    throw new ProviderException(ProviderFailure.BadResponse, TvMazeClient.ProviderName,
+                        "the pinned alternate episode list " + pin.Value + " no longer exists. Choose another list.");
+            }
+            else chosenList = EpisodeListChooser.Choose(aired, candidates, out suggestion);
+
+            var choice = Choice(chosenList, pinnedList, !pinnedList && chosenList != aired);
+            if (suggestion != null)
+            {
+                choice.SuggestedListId = suggestion.ListId;
+                choice.SuggestedName = suggestion.Name;
+                choice.SuggestedConfirmed = suggestion.Confirmed;
+                choice.SuggestedChecked = suggestion.Checked;
+            }
+            if (candidates.Count == 0 && series.DisplayOrder == EpisodeOrder.Dvd)
+                notes.Add("TVmaze has no DVD or other alternate list for this show.");
+            if (!pinnedList && previous != null && !previous.Pinned && previous.ListId != choice.ListId)
+                choice.Change = "Changed from " + previous.Name + " to " + choice.Name + " since the last scan.";
+            if (chosenList != aired && expected.Source == SonarrClient.ProviderName)
+                notes.Add("Sonarr has no DVD or alternate orders, so this series uses " + chosenList.Name + ".");
+            return new ListResult { Series = chosenList.Series, Choice = choice };
+        }
+
+        private static EpisodeListChoice Choice(ListCandidate c, bool pinned, bool automatic) => new EpisodeListChoice
+        {
+            ListId = c.ListId, Name = c.Name, Pinned = pinned, Automatic = automatic, Confirmed = c.Confirmed, Checked = c.Checked
+        };
 
         private void RecordFailure(LocalSeries series, string error)
         {

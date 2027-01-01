@@ -82,6 +82,21 @@ namespace EpisodeCompass.Server
         public bool Locked { get; set; }
     }
 
+    [Route("/EpisodeCompass/Ignore", "POST")]
+    public class SetIgnored : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        public bool Ignored { get; set; }
+    }
+
+    [Route("/EpisodeCompass/EpisodeList", "POST")]
+    public class SetEpisodeList : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        /// <summary>A TVmaze alternate list ID, 0 for the aired order, or null to choose automatically.</summary>
+        public int? ListId { get; set; }
+    }
+
     public class LockDto
     {
         public bool Locked { get; set; }
@@ -153,6 +168,10 @@ namespace EpisodeCompass.Server
         public List<string> HiddenBadges { get; set; }
         /// <summary>TVmaze shows chosen by hand, by series ID.</summary>
         public Dictionary<string, int> TvMazeIds { get; set; }
+        /// <summary>Series left out of scans and badges, by series ID.</summary>
+        public List<string> Ignored { get; set; }
+        /// <summary>Pinned episode lists by series ID; 0 is the aired order.</summary>
+        public Dictionary<string, int> EpisodeLists { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -330,6 +349,56 @@ namespace EpisodeCompass.Server
         public object Post(SetSettingsLock request) =>
             new LockDto { Locked = Plugin.SettingsLock.Set(request.Locked, ScanRunning) };
 
+        public object Post(SetIgnored request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            try
+            {
+                Plugin.SettingsLock.Change(ScanRunning, () =>
+                {
+                    Plugin.Ignored.Set(series, request.Ignored);
+                    if (request.Ignored)
+                    {
+                        Plugin.Results.Remove(series.ItemIds.Concat(new[] { series.ItemId }));
+                        Plugin.Results.Save();
+                    }
+                });
+            }
+            catch (InvalidOperationException error)
+            {
+                return new MessageDto { Message = error.Message };
+            }
+            if (request.Ignored)
+                return new MessageDto { Success = true, Message = "The series is ignored. Its poster badges go when Emby next draws them." };
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = "The series is no longer ignored. " +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
+        }
+
+        public object Post(SetEpisodeList request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            if (request.ListId < 0) return new MessageDto { Message = "That episode list is not valid." };
+            if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
+
+            Plugin.EpisodeLists.Set(series.ItemIds, request.ListId);
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = (request.ListId == null ? "The episode list is chosen automatically again. "
+                        : request.ListId == EpisodeListPins.Aired ? "The series now uses the aired order. "
+                        : "The series now uses TVmaze list " + request.ListId + ". ") +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
+        }
+
         private static bool ScanRunning => Plugin.Scans.Status.State == JobState.Running;
 
         public async Task<object> Post(TestSonarr request)
@@ -352,22 +421,37 @@ namespace EpisodeCompass.Server
         public object Get(GetStatus request)
         {
             var local = Plugin.Library.GetSeries();
+            var ignored = new List<string>();
             var series = local.Select(s =>
-                Plugin.Results.Find(s.ItemId) ?? new SeriesResult
+            {
+                if (Plugin.Ignored.Contains(s))
+                {
+                    ignored.Add(s.ItemId);
+                    return new SeriesResult
+                    {
+                        ItemId = s.ItemId, ItemIds = s.ItemIds, Name = s.Name, State = CompletionState.Unknown,
+                        Message = "Ignored: not scanned and no poster badges."
+                    };
+                }
+                return Plugin.Results.Find(s.ItemId) ?? new SeriesResult
                 {
                     ItemId = s.ItemId,
                     Name = s.Name,
                     State = CompletionState.Unknown,
                     Message = "Not scanned yet."
-                }).ToList();
+                };
+            }).ToList();
             var hidden = new List<string>();
             var chosen = new Dictionary<string, int>();
+            var pinned = new Dictionary<string, int>();
             for (var i = 0; i < local.Count; i++)
             {
                 var ids = local[i].ItemIds;
                 var id = series[i].ItemId;
                 var tvMazeId = Plugin.TvMazeIds.Find(ids);
                 if (tvMazeId.HasValue) chosen[id] = tvMazeId.Value;
+                var list = Plugin.EpisodeLists.Find(ids);
+                if (list.HasValue) pinned[id] = list.Value;
                 if (Plugin.BadgeOverrides.IsHidden(ids, null)) hidden.Add(id);
                 hidden.AddRange(series[i].Seasons.Where(s => Plugin.BadgeOverrides.IsHidden(ids, s.Number))
                     .Select(s => id + ":" + s.Number));
@@ -377,6 +461,8 @@ namespace EpisodeCompass.Server
             {
                 HiddenBadges = hidden,
                 TvMazeIds = chosen,
+                Ignored = ignored,
+                EpisodeLists = pinned,
                 ScanNeeded = Plugin.Results.ScanNeeded(ReadSavedOrDefault()),
                 Scan = scan,
                 Series = series,

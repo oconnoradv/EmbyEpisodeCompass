@@ -86,6 +86,10 @@ namespace EpisodeCompass.Providers
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
             value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : (int?)null;
 
+        public static bool Flag(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) &&
+            value.ValueKind == JsonValueKind.True;
+
         public static DateTimeOffset? Time(JsonElement element, string name) =>
             DateTimeOffset.TryParse(Text(element, name), CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var value) ? value : (DateTimeOffset?)null;

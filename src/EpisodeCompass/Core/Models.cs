@@ -21,6 +21,8 @@ namespace EpisodeCompass.Core
 
     public sealed class ExpectedEpisode
     {
+        /// <summary>The source's own episode ID, when it has one (TVmaze).</summary>
+        public int? SourceId { get; set; }
         public int Season { get; set; }
         /// <summary>Null when the source does not number the episode (for example TVmaze specials).</summary>
         public int? Number { get; set; }
@@ -47,7 +49,16 @@ namespace EpisodeCompass.Core
         public string SonarrSlug { get; set; }
         public AiringStatus Status { get; set; }
         public List<ExpectedEpisode> Episodes { get; set; } = new List<ExpectedEpisode>();
+        /// <summary>The TVmaze show ID, when the list came from TVmaze.</summary>
+        public int? TvMazeId { get; set; }
+        /// <summary>The order the episode numbers follow.</summary>
+        public EpisodeOrder Order { get; set; } = EpisodeOrder.Aired;
+        /// <summary>Set when Emby's episode numbers may not follow this list; gaps are then unverified, not missing.</summary>
+        public string NumberingNote { get; set; }
     }
+
+    /// <summary>Episode orders Emby can display (Series.DisplayOrder), plus the TVmaze alternate lists.</summary>
+    public enum EpisodeOrder { Aired, Dvd, Absolute, Other }
 
     public sealed class SeasonResult
     {
@@ -60,7 +71,31 @@ namespace EpisodeCompass.Core
         public int Upcoming { get; set; }
         public int UnknownDate { get; set; }
         public int Unverified { get; set; }
+        /// <summary>Episodes matched to an Emby file by air date or by title because the numbers differ.</summary>
+        public int MatchedByDate { get; set; }
+        public int MatchedByTitle { get; set; }
         public string Note { get; set; }
+    }
+
+    /// <summary>Which TVmaze episode list a series was compared with, and why.</summary>
+    public sealed class EpisodeListChoice
+    {
+        /// <summary>TVmaze alternate list ID; null for the aired order.</summary>
+        public int? ListId { get; set; }
+        public string Name { get; set; }
+        public bool Pinned { get; set; }
+        /// <summary>Chosen automatically instead of the aired order.</summary>
+        public bool Automatic { get; set; }
+        /// <summary>Emby files whose number is confirmed by title or original air date, out of those that could be checked.</summary>
+        public int Confirmed { get; set; }
+        public int Checked { get; set; }
+        /// <summary>A better-fitting list that did not have enough evidence to be chosen automatically.</summary>
+        public int? SuggestedListId { get; set; }
+        public string SuggestedName { get; set; }
+        public int SuggestedConfirmed { get; set; }
+        public int SuggestedChecked { get; set; }
+        /// <summary>Set when an automatic choice differs from the previous scan.</summary>
+        public string Change { get; set; }
     }
 
     public sealed class SeriesResult
@@ -78,6 +113,14 @@ namespace EpisodeCompass.Core
         public int Upcoming { get; set; }
         public int UnknownDate { get; set; }
         public int Unverified { get; set; }
+        public int MatchedByDate { get; set; }
+        public int MatchedByTitle { get; set; }
+        /// <summary>Emby's display order for the series.</summary>
+        public EpisodeOrder? DisplayOrder { get; set; }
+        /// <summary>The TVmaze list used, when the source is TVmaze.</summary>
+        public EpisodeListChoice EpisodeList { get; set; }
+        /// <summary>Reasons to review the series even though nothing is unverified, such as differing episode orders.</summary>
+        public List<string> Attention { get; set; } = new List<string>();
         public List<SeasonResult> Seasons { get; set; } = new List<SeasonResult>();
         public string Message { get; set; }
         public DateTimeOffset? LastAttempt { get; set; }
