@@ -145,10 +145,10 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 ## Series that need attention
 
-Series cards are outlined red when the state is **Unknown** or an ended series is missing episodes, orange when there
+Series cards are outlined red when an ended series is missing episodes, purple when the state is **Unknown** (not matched or could not be checked), orange when there
 are unverified episodes or other reasons to review the series (files matched by date or title, or differing episode
 orders), blue when the series is continuing or has upcoming episodes and green when complete, in that
-order of priority. Ignored series have a dashed outline. Other series keep a plain outline. The state labels and the Continuing poster badge use the same blue and green.
+order of priority (purple first). A legend above the series list shows each colour. Ignored series have a dashed outline. Other series keep a plain outline. The state labels and the Continuing poster badge use the same blue and green.
 
 Choose **Needs attention** under **Show** to list scanned series that are unknown, have unverified episodes or have
 other reasons to review, each with the reason. For a series that could not be matched or is **Unknown**, **Suggest an ID**
