@@ -77,7 +77,6 @@ define({
     "Ignored: not scanned and no poster badges. This also covers copies in other libraries that share its TVDB or IMDb ID.": "無視中: スキャンされず、ポスターバッジも表示されません。同じ TVDB または IMDb ID を持つ他のライブラリのコピーも対象です。",
     "Include specials (season 0)": "特別編（シーズン 0）を含める",
     "Incomplete (missing aired episodes)": "未完（放送済みエピソードが欠落）",
-    "Independent Emby plugin": "非公式の Emby プラグイン",
     "Issue text (this is everything that will be sent)": "Issue の本文（送信される内容はこれがすべてです）",
     "It is left out of scans and its poster badges are removed. This also covers copies in other libraries that share its TVDB or IMDb ID. You can restore it later from the Ignored view.": "スキャンの対象外になり、ポスターバッジが削除されます。同じ TVDB または IMDb ID を持つ他のライブラリのコピーも対象です。後で「無視中」の表示から元に戻せます。",
     "It is scanned again and can show poster badges.": "再びスキャンされ、ポスターバッジを表示できるようになります。",

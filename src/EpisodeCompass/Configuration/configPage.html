@@ -83,7 +83,7 @@
             @media (forced-colors: active) { .ecLockTrack::before { forced-color-adjust: none; } }
             .ecBrand { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; min-width: 0; max-width: 100%; }
             .ecBrand h2 { margin: 0; }
-            .ecBrand p { margin: .25em 0 0; }
+            .ecBrandTitle { font-size: 2.2em; line-height: 1.1; }
             .ecVersion { display: flex; flex-direction: column; align-items: flex-end; gap: .25em; margin-left: auto; font-size: .9em; }
             .ecVersion a { color: inherit; text-decoration: underline; }
             .ecLogo { width: 72px; height: 72px; flex: none; }
@@ -187,10 +187,7 @@
                         <path d="M30.5 36a5.5 5.5 0 0 0 11 0z" fill="#32bba6" />
                     </g>
                 </svg>
-                <div>
-                    <h2>EpisodeCompass</h2>
-                    <p data-l10n>Independent Emby plugin</p>
-                </div>
+                <h2 class="ecBrandTitle">Episode Compass</h2>
             </div>
             <div class="ecVersion">
                 <span id="ecVersion"></span>

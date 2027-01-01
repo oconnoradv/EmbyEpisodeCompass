@@ -77,7 +77,6 @@ define({
     "Ignored: not scanned and no poster badges. This also covers copies in other libraries that share its TVDB or IMDb ID.": "Ignoriert: wird nicht gescannt und erhält keine Poster-Plaketten. Das gilt auch für Kopien in anderen Bibliotheken mit derselben TVDB- oder IMDb-ID.",
     "Include specials (season 0)": "Specials einbeziehen (Staffel 0)",
     "Incomplete (missing aired episodes)": "Unvollständig (ausgestrahlte Folgen fehlen)",
-    "Independent Emby plugin": "Unabhängiges Emby-Plugin",
     "Issue text (this is everything that will be sent)": "Text der Meldung (das ist alles, was gesendet wird)",
     "It is left out of scans and its poster badges are removed. This also covers copies in other libraries that share its TVDB or IMDb ID. You can restore it later from the Ignored view.": "Sie wird bei Scans ausgelassen und ihre Poster-Plaketten werden entfernt. Das gilt auch für Kopien in anderen Bibliotheken mit derselben TVDB- oder IMDb-ID. Sie können sie später in der Ansicht „Ignoriert“ wiederherstellen.",
     "It is scanned again and can show poster badges.": "Sie wird wieder gescannt und kann Poster-Plaketten zeigen.",
