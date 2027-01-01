@@ -148,6 +148,10 @@
                 .ecHeader, .ecLanguageNotice, .ecPanel, .ecSection { margin-inline-start: 1.5rem; }
                 .ecPinned { padding-inline-start: calc(.5em + 1.5rem); }
                 .ecPanel, .ecSection, .ecLanguageNotice { box-sizing: border-box; max-width: 80%; }
+                /* Version, About and the lock end where the sections (and the Find field) end. The lock row sits in
+                   the pinned strip, which is 1.5rem narrower, hence the extra 1.2rem (80% of 1.5rem). */
+                .ecHeader { max-width: 80%; }
+                .ecLockRow { max-width: calc(80% + 1.2rem); }
             }
             /* The series heading and colour legend stay in view below the pinned lock row, unless the screen is short. */
             @media (min-height: 36em) {
