@@ -39,10 +39,23 @@ public class AcceptedGapsTests
     }
 
     [Fact]
-    public void AcceptedGapsLeaveTheSeriesComplete()
+    public void WithoutAFullSeasonTheSeriesIsNotComplete()
+    {
+        // Season 1 has one file and an accepted gap; season 2 is skipped. No season is in the library in full.
+        var result = Compare("TVmaze", new[] { Ep(1, 1, 11), Ep(1, 2, 12), Ep(2, 1, 21) }, new[] { Local(1, 1) },
+            "tvmaze:12", "tvmaze:21");
+        Assert.Equal(CompletionState.Complete, result.Seasons.Single(s => s.Number == 1).State);
+        Assert.Equal(CompletionState.Skipped, result.Seasons.Single(s => s.Number == 2).State);
+        Assert.Equal(CompletionState.UpToDate, result.State);
+        Assert.Equal(0, result.Missing);
+    }
+
+    [Fact]
+    public void AcceptedGapsLeaveNothingMissing()
     {
         var result = Compare("TVmaze", new[] { Ep(1, 1, 11), Ep(1, 2, 12) }, new[] { Local(1, 1) }, "tvmaze:12");
-        Assert.Equal(CompletionState.Complete, result.State);
+        Assert.Equal(CompletionState.UpToDate, result.State);
+        Assert.Equal(CompletionState.Complete, result.Seasons.Single().State);
         Assert.Equal(0, result.Missing);
         Assert.Equal(1, result.Seasons.Single().Accepted);
         Assert.Equal("tvmaze:12", Assert.Single(result.AcceptedGaps).Key);

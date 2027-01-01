@@ -408,6 +408,8 @@ namespace EpisodeCompass.Core
             if (aired == 0) return result.Upcoming > 0 ? CompletionState.NotAired : CompletionState.Unknown;
             if (result.Upcoming == 0 && result.Seasons.All(s => s.Available == 0)) return CompletionState.Skipped;
             if (result.Upcoming > 0 || result.Airing != AiringStatus.Ended) return CompletionState.UpToDate;
+            // Complete needs at least one season the library has in full; accepted gaps alone only make it up to date.
+            if (!result.Seasons.Any(s => s.State == CompletionState.Complete && s.Accepted == 0)) return CompletionState.UpToDate;
             // Unlisted Emby episodes mean the source may be incomplete or numbered differently.
             return extras > 0 ? CompletionState.UpToDate : CompletionState.Complete;
         }
