@@ -147,6 +147,12 @@
                 .ecPinned { padding-inline-start: calc(.5em + 1.5rem); }
                 .ecPanel, .ecSection, .ecLanguageNotice { box-sizing: border-box; max-width: 80%; }
             }
+            /* The series heading and colour legend stay in view below the pinned lock row, unless the screen is short. */
+            @media (min-height: 36em) {
+                .ecSeriesHead { position: sticky; top: calc(var(--ec-pin-top, 0px) + var(--ec-pin-height, 0px)); z-index: 2;
+                    margin: -.8em -.8em .6em; padding: .8em .8em .5em; border-radius: .7em .7em 0 0;
+                    background: hsl(var(--background-hue, 0), var(--background-saturation, 0%), var(--background-lightness, 100%)); }
+            }
         </style>
         <div class="ecBar" aria-hidden="true"></div>
         <header class="ecHeader">
@@ -297,7 +303,7 @@
         </details>
 
         <section class="ecSection" aria-labelledby="ecSeriesTitle">
-            <div class="ecSectionHead">
+            <div class="ecSectionHead ecSeriesHead">
                 <h2 class="ecTitle" id="ecSeriesTitle" data-l10n>Series</h2>
                 <span id="ecSummary" class="ecNote"></span>
                 <ul class="ecLegend" aria-label="Card border colours" data-l10n-attrs="aria-label">

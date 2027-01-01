@@ -834,7 +834,10 @@ function (BaseView, loading, globalize, localization, german, japanese) {
             view.style.setProperty('--ec-pin-top', top + 'px');
             // A lock row that would cover most of a short screen scrolls with the page instead.
             var height = pinned.getBoundingClientRect().height;
-            pinned.dataset.pinned = String(height > 0 && height <= (document.documentElement.clientHeight - top) * .5);
+            var pin = height > 0 && height <= (document.documentElement.clientHeight - top) * .5;
+            pinned.dataset.pinned = String(pin);
+            // The series heading pins just below the lock row.
+            view.style.setProperty('--ec-pin-height', (pin ? height : 0) + 'px');
         };
         window.addEventListener('resize', this.pinResize);
         if (typeof ResizeObserver === 'function') {
