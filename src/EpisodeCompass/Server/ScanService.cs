@@ -357,8 +357,9 @@ namespace EpisodeCompass.Server
                 if (accepted != null && result.AcceptedNowAvailable.Count > 0) accepted.Remove(series, result.AcceptedNowAvailable);
                 result.DisplayOrder = series.DisplayOrder;
                 result.EpisodeList = choice.Choice;
-                if (expected.NumberingNote != null) notes.Insert(0, expected.NumberingNote);
-                result.Attention.InsertRange(0, notes);
+                // A numbering difference puts results in doubt; notes about which episode lists were checked do not.
+                if (expected.NumberingNote != null) result.Attention.Insert(0, expected.NumberingNote);
+                result.Notes.AddRange(notes);
                 result.UnbadgeableArtwork = CheckArtwork(series);
             }
             else

@@ -148,6 +148,8 @@ namespace EpisodeCompass.Core
         public EpisodeListChoice EpisodeList { get; set; }
         /// <summary>Reasons to review the series even though nothing is unverified, such as differing episode orders.</summary>
         public List<string> Attention { get; set; } = new List<string>();
+        /// <summary>Information about how the series was checked, such as which episode lists were looked at; needs no action.</summary>
+        public List<string> Notes { get; set; } = new List<string>();
         /// <summary>Aired episodes missing from Emby, which the administrator can accept as known gaps.</summary>
         public List<EpisodeRef> Gaps { get; set; } = new List<EpisodeRef>();
         /// <summary>Missing episodes the administrator accepted; they count as neither missing nor in badges.</summary>

@@ -399,6 +399,23 @@ public class ScanServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ListCheckNotesAreInformationNotAttention()
+    {
+        // Sonarr has the show in aired order; the files carry DVD-order titles, and TVmaze does not know the show.
+        UseSonarr();
+        library.Add("1", EpisodeOrder.Aired, DvdFiles(4));
+        sonarr.On("/base/api/v3/series", """[{"id":5,"tvdbId":100,"status":"ended","titleSlug":"show"}]""");
+        sonarr.On("/base/api/v3/episode?seriesId=5", "[" + string.Join(",", Aired.Select((e, i) =>
+            $$"""{"seasonNumber":1,"episodeNumber":{{i + 1}},"title":"{{e.Title}}","airDateUtc":"{{e.Date}}T12:00:00Z"}""")) + "]");
+
+        var result = await Scan("1");
+
+        Assert.Equal("Sonarr", result.Source);
+        Assert.Contains(result.Notes, n => n.Contains("TVmaze has no show"));
+        Assert.DoesNotContain(result.Attention, a => a.Contains("TVmaze"));
+    }
+
+    [Fact]
     public async Task MatchingAiredNumbersNeverFetchAlternateLists()
     {
         TvMazeWithDvdList();

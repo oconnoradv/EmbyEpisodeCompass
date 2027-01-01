@@ -495,6 +495,11 @@ function (BaseView, loading, globalize, localization, german, japanese) {
             series.Attention.forEach(function (reason) { reasons.appendChild(element('li', '', m(reason))); });
             card.appendChild(reasons);
         }
+        if ((series.Notes || []).length) {
+            var info = element('ul', 'ecAttention ecInfo');
+            series.Notes.forEach(function (note) { info.appendChild(element('li', '', m(note))); });
+            card.appendChild(info);
+        }
         if (needsAttention(series)) {
             if (!series.Message && !series.Error && !(series.Attention || []).length)
                 card.appendChild(element('div', 'ecNote', t('No reason recorded; scan this series to get one.')));
