@@ -91,6 +91,41 @@ namespace EpisodeCompass.Server
                 }).ToList();
         }
 
+        public EmbyMetadata GetMetadata(LocalSeries series)
+        {
+            var ancestors = series.ItemIds.Select(long.Parse).ToArray();
+            var copies = ancestors.Select(id => libraryManager.GetItemById(id)).OfType<Series>().ToList();
+            var placeholders = libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = new[] { nameof(Episode) },
+                Recursive = true,
+                IsVirtualItem = true,
+                AncestorIds = ancestors
+            }).OfType<Episode>()
+                .Where(e => (e.IsVirtualItem || e.LocationType == LocationType.Virtual) && e.ParentIndexNumber.HasValue && e.IndexNumber.HasValue)
+                .Select(e => new ExpectedEpisode
+                {
+                    Season = e.ParentIndexNumber.Value,
+                    Number = e.IndexNumber,
+                    // Emby keeps the premiere date without a reliable time, so it counts as aired once that day has passed.
+                    AirDate = e.PremiereDate?.UtcDateTime.Date,
+                    Title = e.Name,
+                    IsSpecial = e.ParentIndexNumber == 0
+                }).ToList();
+
+            var statuses = copies.Select(c => c.Status).Where(s => s.HasValue).Select(s => s.Value).Distinct().ToList();
+            var refreshed = copies.Select(c => c.DateLastRefreshed).Where(d => d > DateTimeOffset.MinValue).ToList();
+            return new EmbyMetadata
+            {
+                Placeholders = placeholders,
+                Status = statuses.Count != 1 ? AiringStatus.Unknown
+                    : statuses[0] == SeriesStatus.Ended ? AiringStatus.Ended : AiringStatus.Continuing,
+                Provider = copies.Any(c => !string.IsNullOrEmpty(c.GetProviderId(MetadataProviders.Tvdb))) ? "TheTVDB"
+                    : copies.Any(c => !string.IsNullOrEmpty(c.GetProviderId(MetadataProviders.Tmdb))) ? "TheMovieDb" : null,
+                Refreshed = refreshed.Count == 0 ? (DateTimeOffset?)null : refreshed.Min()
+            };
+        }
+
         public void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids)
         {
             foreach (var itemId in itemIds)

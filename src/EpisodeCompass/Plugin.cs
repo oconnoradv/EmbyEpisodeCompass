@@ -26,13 +26,15 @@ namespace EpisodeCompass
             Ignored = new IgnoreList(Path.Combine(folder, "ignored.json"));
             EpisodeLists = new EpisodeListPins(Path.Combine(folder, "episode-lists.json"));
             AcceptedGaps = new AcceptedGaps(Path.Combine(folder, "accepted-gaps.json"));
+            SeriesSources = new SeriesSources(Path.Combine(folder, "series-sources.json"));
+            Notifications = new NotificationLog(Path.Combine(folder, "notifications.json"));
             BadgeWords = new Badges.BadgeWordStore(Path.Combine(folder, "badge-words.json"));
             Library = new EmbyLibrary(libraryManager);
             TvMaze = new TvMazeClient();
             Scans = new ScanService(Library, Settings, Results, TvMaze,
                 s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey), () => DateTimeOffset.UtcNow,
                 message => { Logger.Warn(message); Diagnostics.Add("WARN", message); },
-                message => Diagnostics.Add("INFO", message), TvMazeIds, Ignored, EpisodeLists, AcceptedGaps);
+                message => Diagnostics.Add("INFO", message), TvMazeIds, Ignored, EpisodeLists, AcceptedGaps, SeriesSources);
             Instance = this;
         }
 
@@ -52,6 +54,8 @@ namespace EpisodeCompass
         internal IgnoreList Ignored { get; }
         internal EpisodeListPins EpisodeLists { get; }
         internal AcceptedGaps AcceptedGaps { get; }
+        internal SeriesSources SeriesSources { get; }
+        internal NotificationLog Notifications { get; }
         internal Badges.BadgeWordStore BadgeWords { get; }
         internal TvMazeClient TvMaze { get; }
         internal ILocalLibrary Library { get; }

@@ -26,6 +26,8 @@ namespace EpisodeCompass.Server
     {
         IReadOnlyList<LocalSeries> GetSeries();
         IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series);
+        /// <summary>Emby's missing-episode placeholders and series status, from Emby's own metadata refreshes.</summary>
+        EmbyMetadata GetMetadata(LocalSeries series);
         /// <summary>Sets the TVDB and IMDb IDs of these series items; a null ID is removed.</summary>
         void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids);
         /// <summary>
@@ -37,10 +39,16 @@ namespace EpisodeCompass.Server
 
     public enum JobState { Idle, Running, Completed, Failed, Cancelled }
 
+    /// <summary>What started a scan.</summary>
+    public enum ScanTrigger { Manual, Scheduled, Series, LibraryChange }
+
     public sealed class ScanStatus
     {
         public JobState State { get; set; }
         public string Scope { get; set; }
+        /// <summary>Identifies the run; a resumed full scan keeps the ID of the run it continues.</summary>
+        public string RunId { get; set; }
+        public ScanTrigger Trigger { get; set; }
         public DateTimeOffset? Started { get; set; }
         public DateTimeOffset? Finished { get; set; }
         public int Total { get; set; }
@@ -49,6 +57,23 @@ namespace EpisodeCompass.Server
         public string Message { get; set; }
         public int FailureCount { get; set; }
         public List<string> Failures { get; set; } = new List<string>();
+    }
+
+    /// <summary>How a scan ended, once its results are saved.</summary>
+    public sealed class ScanOutcome
+    {
+        public string RunId { get; set; }
+        public ScanTrigger Trigger { get; set; }
+        public bool FullScan { get; set; }
+        public JobState State { get; set; }
+        public int Total { get; set; }
+        public int Done { get; set; }
+        public int Failed { get; set; }
+        /// <summary>Series in this scan that could not be matched or checked.</summary>
+        public int Unknown { get; set; }
+        /// <summary>Series in this scan that are missing aired episodes.</summary>
+        public int Missing { get; set; }
+        public string Message { get; set; }
     }
 
     public sealed class ScanService : IDisposable
@@ -70,6 +95,7 @@ namespace EpisodeCompass.Server
         private readonly IgnoreList ignored;
         private readonly EpisodeListPins pins;
         private readonly AcceptedGaps accepted;
+        private readonly SeriesSources sources;
         private readonly object sync = new object();
         private ScanStatus status = new ScanStatus();
         private CancellationTokenSource running;
@@ -78,13 +104,14 @@ namespace EpisodeCompass.Server
         public ScanService(ILocalLibrary library, SettingsStore settings, ResultStore results, TvMazeClient tvMaze,
             Func<Settings, SonarrClient> sonarrFactory, Func<DateTimeOffset> clock, Action<string> log,
             Action<string> note = null, TvMazeIds chosen = null, IgnoreList ignored = null, EpisodeListPins pins = null,
-            AcceptedGaps accepted = null)
+            AcceptedGaps accepted = null, SeriesSources sources = null)
         {
             this.note = note ?? (message => { });
             this.chosen = chosen;
             this.ignored = ignored;
             this.pins = pins;
             this.accepted = accepted;
+            this.sources = sources;
             this.library = library;
             this.settings = settings;
             this.results = results;
@@ -97,6 +124,9 @@ namespace EpisodeCompass.Server
         /// <summary>Raised for results whose badge content changed.</summary>
         public event Action<SeriesResult> Changed;
 
+        /// <summary>Raised once when a scan ends, after its results are saved. Handlers must not throw.</summary>
+        public event Action<ScanOutcome> Finished;
+
         public ScanStatus Status
         {
             get
@@ -105,7 +135,8 @@ namespace EpisodeCompass.Server
                 {
                     return new ScanStatus
                     {
-                        State = status.State, Scope = status.Scope, Started = status.Started, Finished = status.Finished,
+                        State = status.State, Scope = status.Scope, RunId = status.RunId, Trigger = status.Trigger,
+                        Started = status.Started, Finished = status.Finished,
                         Total = status.Total, Done = status.Done, Current = status.Current, Message = status.Message,
                         FailureCount = status.FailureCount, Failures = status.Failures.ToList()
                     };
@@ -131,15 +162,18 @@ namespace EpisodeCompass.Server
         /// Starts a scan of all series, or of the series containing <paramref name="itemId"/>.
         /// Returns null when a scan is already running. <paramref name="forceRefresh"/> bypasses cached source data.
         /// </summary>
-        public Task TryStart(string itemId, bool forceRefresh, CancellationToken external, IProgress<double> progress = null) =>
-            Start(itemId == null ? null : new[] { itemId }, forceRefresh, external, progress);
+        public Task TryStart(string itemId, bool forceRefresh, CancellationToken external, IProgress<double> progress = null,
+            ScanTrigger? trigger = null) =>
+            Start(itemId == null ? null : new[] { itemId }, forceRefresh, external, progress,
+                trigger ?? (itemId == null ? ScanTrigger.Manual : ScanTrigger.Series));
 
         /// <summary>Scans the series containing any of the items. Returns null when a scan is already running.</summary>
-        public Task TryStartSeries(IReadOnlyCollection<string> itemIds, CancellationToken external) =>
-            Start(itemIds, false, external, null);
+        public Task TryStartSeries(IReadOnlyCollection<string> itemIds, CancellationToken external,
+            ScanTrigger trigger = ScanTrigger.LibraryChange) =>
+            Start(itemIds, false, external, null, trigger);
 
         private Task Start(IReadOnlyCollection<string> itemIds, bool forceRefresh, CancellationToken external,
-            IProgress<double> progress)
+            IProgress<double> progress, ScanTrigger trigger)
         {
             CancellationTokenSource source;
             lock (sync)
@@ -150,6 +184,8 @@ namespace EpisodeCompass.Server
                 {
                     State = JobState.Running,
                     Scope = itemIds == null ? "All series" : itemIds.Count == 1 ? "One series" : "Changed series",
+                    RunId = Guid.NewGuid().ToString("N"),
+                    Trigger = trigger,
                     Started = clock()
                 };
             }
@@ -162,13 +198,14 @@ namespace EpisodeCompass.Server
             var state = JobState.Completed;
             string message = null;
             SonarrClient sonarr = null;
+            IReadOnlyList<LocalSeries> targets = new List<LocalSeries>();
             var token = source.Token;
             try
             {
                 var options = settings.Read();
                 var all = library.GetSeries();
                 var eligible = ignored == null ? all : all.Where(s => !ignored.Contains(s)).ToList();
-                var targets = itemIds == null ? eligible : eligible.Where(s => s.ItemIds.Any(itemIds.Contains)).ToList();
+                targets = itemIds == null ? eligible : eligible.Where(s => s.ItemIds.Any(itemIds.Contains)).ToList();
                 if (itemIds != null && targets.Count == 0)
                 {
                     if (!all.Any(s => s.ItemIds.Any(itemIds.Contains)))
@@ -178,13 +215,14 @@ namespace EpisodeCompass.Server
                     return;
                 }
                 Update(s => s.Total = targets.Count);
-                note("Scan started: " + targets.Count + " series, source " + (options.UsesSonarr ? "Sonarr with TVmaze fallback." : "TVmaze."));
+                note("Scan started: " + targets.Count + " series, sources " + DescribeSources(options) + ".");
                 if (itemIds == null && all.Count > eligible.Count) note(all.Count - eligible.Count + " ignored series skipped.");
                 var resumeFrom = itemIds == null ? BeginFullScan(options) : null;
 
-                if (options.UsesSonarr)
+                var forcedSonarr = sources != null && targets.Any(t => sources.Find(t.ItemIds) == EpisodeSource.Sonarr);
+                if (options.UsesSonarr && (options.SonarrEnabled || forcedSonarr))
                 {
-                    // A configured Sonarr that cannot be reached is a failure, never a silent switch to TVmaze.
+                    // A configured Sonarr that cannot be reached is a failure, never a silent switch to another source.
                     try
                     {
                         sonarr = sonarrFactory(options);
@@ -277,8 +315,34 @@ namespace EpisodeCompass.Server
                 note("Scan " + state.ToString().ToLowerInvariant() + ": " + final.Done + " of " + final.Total + " done, " +
                     final.FailureCount + " failed.");
                 source.Dispose();
+                RaiseFinished(final, itemIds == null, targets);
             }
         }
+
+        private void RaiseFinished(ScanStatus final, bool fullScan, IReadOnlyList<LocalSeries> targets)
+        {
+            var handler = Finished;
+            if (handler == null) return;
+            try
+            {
+                var found = targets.Select(t => results.Find(t.ItemId)).Where(r => r != null).ToList();
+                handler(new ScanOutcome
+                {
+                    RunId = final.RunId, Trigger = final.Trigger, FullScan = fullScan, State = final.State,
+                    Total = final.Total, Done = final.Done, Failed = final.FailureCount, Message = final.Message,
+                    Unknown = found.Count(r => r.Error == null && r.State == CompletionState.Unknown),
+                    Missing = found.Count(r => r.Missing > 0)
+                });
+            }
+            catch (Exception error) { log("Scan notification failed: " + error.GetType().Name); }
+        }
+
+        internal static string DescribeSources(Settings options) =>
+            string.Join(", then ", options.Sources.Where(s => s != EpisodeSource.Sonarr || options.UsesSonarr).Select(SourceName)) +
+            (options.UsesSonarr && !options.SonarrEnabled ? " (Sonarr is set up but turned off)" : "");
+
+        internal static string SourceName(EpisodeSource source) =>
+            source == EpisodeSource.Emby ? "Emby metadata" : source == EpisodeSource.Sonarr ? SonarrClient.ProviderName : TvMazeClient.ProviderName;
 
         /// <summary>
         /// Records that a full scan is under way. Returns the start of a recent unfinished one with the same source
@@ -288,15 +352,20 @@ namespace EpisodeCompass.Server
         {
             var previous = results.Unfinished;
             var now = clock();
+            // Scans saved by earlier versions used the default order.
+            var previousSources = previous?.Sources ?? string.Join(",", Settings.DefaultSources);
             if (previous != null && now - previous.Started < ResumeWindow &&
-                previous.SonarrUrl == options.SonarrUrl && previous.IncludeSpecials == options.IncludeSpecials)
+                previous.SonarrUrl == options.SonarrUrl && previous.IncludeSpecials == options.IncludeSpecials &&
+                previousSources == options.SourcesKey)
             {
                 note("Resuming the unfinished scan; series it already checked are skipped.");
+                if (previous.RunId != null) Update(s => s.RunId = previous.RunId);
                 return previous.Started;
             }
             results.Unfinished = new UnfinishedScan
             {
-                Started = now, SonarrUrl = options.SonarrUrl, IncludeSpecials = options.IncludeSpecials
+                Started = now, SonarrUrl = options.SonarrUrl, IncludeSpecials = options.IncludeSpecials,
+                Sources = options.SourcesKey, RunId = Status.RunId
             };
             results.Save();
             return null;
@@ -319,36 +388,31 @@ namespace EpisodeCompass.Server
             {
                 ItemId = series.ItemId, ItemIds = series.ItemIds, Name = series.Name, LastAttempt = now
             };
-            ExpectedSeries expected = null;
-            string unknown = null;
-            var tvMazeId = chosen?.Find(series.ItemIds);
-            if (tvMazeId.HasValue)
-            {
-                expected = await tvMaze.GetByIdAsync(tvMazeId.Value, forceRefresh, token).ConfigureAwait(false);
-                if (expected == null) unknown = "TVmaze has no show with the ID you chose, " + tvMazeId + ".";
-            }
-            else if (!series.Ids.Any) unknown = "Emby has no TVDB or IMDb ID for this series; identify it in Emby.";
-            else
-            {
-                try
-                {
-                    if (sonarr != null) expected = await sonarr.GetAsync(series.Ids, token).ConfigureAwait(false);
-                    if (expected == null)
-                        expected = await tvMaze.GetAsync(series.Ids, forceRefresh, token).ConfigureAwait(false);
-                    if (expected == null)
-                        unknown = sonarr == null ? "TVmaze has no show with these IDs." : "Neither Sonarr nor TVmaze has a show with these IDs.";
-                }
-                catch (AmbiguousMatchException error) { unknown = error.Message; }
-            }
+            var skipped = new List<string>();
+            var found = await FindExpectedAsync(series, options, sonarr, forceRefresh, skipped, token).ConfigureAwait(false);
+            var expected = found.Series;
+            var unknown = found.Unknown;
 
             if (expected != null)
             {
-                var local = library.GetEpisodes(series);
-                var notes = new List<string>();
+                var local = found.Local ?? library.GetEpisodes(series);
+                var notes = new List<string>(skipped);
                 var previous = results.Find(series.ItemId)?.EpisodeList;
-                var choice = await ChooseListAsync(series, expected, local, options, previous, forceRefresh, notes, now, token)
-                    .ConfigureAwait(false);
-                expected = WithNote(choice.Series, NumberingNote(series.DisplayOrder, choice.Series));
+                ListResult choice;
+                if (found.Source == EpisodeSource.Emby)
+                {
+                    // Emby's placeholders already follow the series display order, so there is no other list to choose.
+                    choice = new ListResult { Series = expected };
+                    expected = WithNote(expected, series.DisplayOrder == EpisodeOrder.Other
+                        ? "Library copies of this series use different display orders in Emby." : null);
+                    if (found.Note != null) notes.Add(found.Note);
+                }
+                else
+                {
+                    choice = await ChooseListAsync(series, expected, local, options, previous, forceRefresh, notes, now, token)
+                        .ConfigureAwait(false);
+                    expected = WithNote(choice.Series, NumberingNote(series.DisplayOrder, choice.Series));
+                }
                 var acceptedKeys = new HashSet<string>((accepted?.For(series) ?? new List<EpisodeRef>()).Select(e => e.Key),
                     StringComparer.Ordinal);
                 EpisodeComparer.Compare(result, expected, local, options.IncludeSpecials, now, acceptedKeys,
@@ -366,10 +430,154 @@ namespace EpisodeCompass.Server
             {
                 result.State = CompletionState.Unknown;
                 result.Message = unknown;
+                result.Notes.AddRange(skipped);
             }
             result.LastSuccess = now;
             Store(result);
         }
+
+        private const string NoIds = "Emby has no TVDB or IMDb ID for this series; identify it in Emby.";
+
+        private sealed class Found
+        {
+            public ExpectedSeries Series;
+            public EpisodeSource Source;
+            /// <summary>Emby's episodes, when they were already read.</summary>
+            public IReadOnlyList<LocalEpisode> Local;
+            /// <summary>Information about the source to show on the card.</summary>
+            public string Note;
+            /// <summary>Why no list was found; the series is then Unknown.</summary>
+            public string Unknown;
+        }
+
+        /// <summary>
+        /// Tries the sources in order. A source with nothing for the series passes it on, and <paramref name="skipped"/>
+        /// says why; a source that fails throws, so a failure never silently becomes another source's result.
+        /// </summary>
+        private async Task<Found> FindExpectedAsync(LocalSeries series, Settings options, SonarrClient sonarr,
+            bool forceRefresh, List<string> skipped, CancellationToken token)
+        {
+            var tvMazeId = chosen?.Find(series.ItemIds);
+            var forced = sources?.Find(series.ItemIds);
+            if (tvMazeId.HasValue)
+            {
+                // A hand-picked show implies TVmaze, but it does not override a source order with TVmaze turned off.
+                if (forced != EpisodeSource.TvMaze && !options.Sources.Contains(EpisodeSource.TvMaze))
+                    return new Found
+                    {
+                        Unknown = "This series is matched by hand to TVmaze show " + tvMazeId +
+                            ", but TVmaze is turned off in Source order. Turn TVmaze on, or remove the TVmaze match."
+                    };
+                var byId = await tvMaze.GetByIdAsync(tvMazeId.Value, forceRefresh, token).ConfigureAwait(false);
+                return byId == null
+                    ? new Found { Unknown = "TVmaze has no show with the ID you chose, " + tvMazeId + "." }
+                    : new Found { Series = byId, Source = EpisodeSource.TvMaze };
+            }
+
+            var order = forced.HasValue ? new List<EpisodeSource> { forced.Value } : options.Sources.ToList();
+            if (!forced.HasValue && order.Contains(EpisodeSource.Emby) && pins?.Find(series.ItemIds) > 0)
+            {
+                order.Remove(EpisodeSource.Emby);
+                skipped.Add("Emby metadata was skipped because a TVmaze episode list is pinned for this series.");
+            }
+            try
+            {
+                foreach (var source in order)
+                {
+                    if (source == EpisodeSource.Emby)
+                    {
+                        var emby = FromEmby(series, out var local, out var reason, out var note);
+                        if (emby != null) return new Found { Series = emby, Source = source, Local = local, Note = note };
+                        skipped.Add(reason);
+                        continue;
+                    }
+                    if (source == EpisodeSource.Sonarr && (!options.UsesSonarr || sonarr == null))
+                    {
+                        // Sonarr is optional, so the default order says nothing about it until it is set up.
+                        if (forced.HasValue) skipped.Add("This series is set to use Sonarr, but Sonarr is not set up.");
+                        continue;
+                    }
+                    if (!series.Ids.Any)
+                    {
+                        if (!skipped.Contains(NoIds)) skipped.Add(NoIds);
+                        continue;
+                    }
+                    if (source == EpisodeSource.Sonarr)
+                    {
+                        var fromSonarr = await sonarr.GetAsync(series.Ids, token).ConfigureAwait(false);
+                        if (fromSonarr != null) return new Found { Series = fromSonarr, Source = source };
+                        skipped.Add("Sonarr does not have this series.");
+                    }
+                    else
+                    {
+                        var fromTvMaze = await tvMaze.GetAsync(series.Ids, forceRefresh, token).ConfigureAwait(false);
+                        if (fromTvMaze != null) return new Found { Series = fromTvMaze, Source = source };
+                        skipped.Add("TVmaze has no show with these IDs.");
+                    }
+                }
+            }
+            catch (AmbiguousMatchException error)
+            {
+                return new Found { Unknown = error.Message };
+            }
+
+            string unknown;
+            if (skipped.SequenceEqual(new[] { "Sonarr does not have this series.", "TVmaze has no show with these IDs." }))
+                unknown = "Neither Sonarr nor TVmaze has a show with these IDs.";
+            else if (skipped.Count == 0) unknown = "No episode source is turned on for this series. Check Source order.";
+            else unknown = string.Join(" ", skipped);
+            skipped.Clear();
+            return new Found { Unknown = unknown };
+        }
+
+        /// <summary>
+        /// Emby's real episodes plus the placeholders Emby created from its metadata provider. Without placeholders the
+        /// series may be complete or Emby may never have created them, so Emby's metadata establishes nothing.
+        /// </summary>
+        private ExpectedSeries FromEmby(LocalSeries series, out IReadOnlyList<LocalEpisode> local, out string reason, out string note)
+        {
+            local = null;
+            note = null;
+            reason = null;
+            var metadata = library.GetMetadata(series);
+            var placeholders = (metadata?.Placeholders ?? new List<ExpectedEpisode>()).Where(p => p.Number.HasValue).ToList();
+            if (placeholders.Count == 0)
+            {
+                reason = "Emby has no missing-episode placeholders for this series, so its metadata cannot show whether episodes are missing.";
+                return null;
+            }
+            local = library.GetEpisodes(series);
+            var episodes = new Dictionary<(int Season, int Number), ExpectedEpisode>();
+            foreach (var episode in local.Where(e => e.Season.HasValue && e.Number.HasValue))
+            {
+                var first = episode.Number.Value;
+                var last = Math.Min(Math.Max(episode.NumberEnd ?? first, first), first + 50);
+                for (var number = first; number <= last; number++)
+                    episodes[(episode.Season.Value, number)] = new ExpectedEpisode
+                    {
+                        Season = episode.Season.Value, Number = number, AirDate = episode.PremiereDate?.UtcDateTime.Date,
+                        Title = number == first ? episode.Title : null, IsSpecial = episode.Season == 0
+                    };
+            }
+            foreach (var placeholder in placeholders)
+            {
+                var key = (placeholder.Season, placeholder.Number.Value);
+                if (!episodes.ContainsKey(key)) episodes[key] = placeholder;
+            }
+            note = metadata.Refreshed.HasValue
+                ? "Emby's episode list is as current as its last metadata refresh, " +
+                    metadata.Refreshed.Value.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "."
+                : "Emby's episode list is as current as its last metadata refresh.";
+            return new ExpectedSeries
+            {
+                Source = metadata.Provider == null ? EmbySourceName : EmbySourceName + " (" + metadata.Provider + ")",
+                Status = metadata.Status,
+                Order = series.DisplayOrder,
+                Episodes = episodes.OrderBy(p => p.Key.Season).ThenBy(p => p.Key.Number).Select(p => p.Value).ToList()
+            };
+        }
+
+        internal const string EmbySourceName = "Emby";
 
         // Artwork is only looked at; a problem reading it never fails the scan.
         private List<ArtworkIssue> CheckArtwork(LocalSeries series)
@@ -451,6 +659,13 @@ namespace EpisodeCompass.Server
             }
 
             var candidates = new List<ListCandidate>();
+            var forced = sources?.Find(series.ItemIds);
+            var tvMazeOn = forced.HasValue ? forced == EpisodeSource.TvMaze : options.Sources.Contains(EpisodeSource.TvMaze);
+            if (!pinnedList && !tvMazeOn)
+            {
+                notes.Add("TVmaze is turned off for this series, so no alternate episode lists were checked.");
+                return kept;
+            }
             ExpectedSeries tvAired = expected.TvMazeId.HasValue ? expected : null;
             try
             {

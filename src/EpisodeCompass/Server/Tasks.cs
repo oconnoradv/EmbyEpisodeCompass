@@ -14,14 +14,14 @@ namespace EpisodeCompass.Server
     {
         public string Name => "Scan TV series availability";
         public string Key => "EpisodeCompassScan";
-        public string Description => "Compares each series with Sonarr or TVmaze and records missing and upcoming episodes.";
+        public string Description => "Compares each series with the episode sources (Emby metadata, Sonarr or TVmaze) and records missing and upcoming episodes.";
         public string Category => "EpisodeCompass";
 
         public async Task Execute(CancellationToken cancellationToken, IProgress<double> progress)
         {
             var plugin = Plugin.Instance;
             if (plugin == null) return;
-            var job = plugin.Scans.TryStart(null, false, cancellationToken, progress);
+            var job = plugin.Scans.TryStart(null, false, cancellationToken, progress, ScanTrigger.Scheduled);
             if (job == null)
             {
                 plugin.Logger.Info("A scan is already running; skipping the scheduled scan.");

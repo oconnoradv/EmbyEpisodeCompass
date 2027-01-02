@@ -33,6 +33,18 @@ namespace EpisodeCompass.Server
         public string BadgeLanguage { get; set; }
         /// <summary>The four words of a language without built-in lettering, drawn by the browser; by kind.</summary>
         public Dictionary<string, WordBitmap> BadgeWords { get; set; }
+        /// <summary>Enabled episode sources in order (Emby, Sonarr, TvMaze); null keeps the saved order.</summary>
+        public List<string> SourceOrder { get; set; }
+        public bool NotifyFullScans { get; set; }
+        public bool NotifySeriesScans { get; set; }
+    }
+
+    [Route("/EpisodeCompass/SeriesSource", "POST")]
+    public class SetSeriesSource : IReturn<MessageDto>
+    {
+        public string SeriesId { get; set; }
+        /// <summary>Emby, Sonarr or TvMaze; null follows the source order again.</summary>
+        public string Source { get; set; }
     }
 
     [Route("/EpisodeCompass/BadgeWord", "POST")]
@@ -207,6 +219,12 @@ namespace EpisodeCompass.Server
         public List<string> InvalidOverrides { get; set; }
         /// <summary>Why the chosen badge language was not applied; null when it was.</summary>
         public string BadgeNote { get; set; }
+        /// <summary>Enabled episode sources in the order they are tried.</summary>
+        public List<string> SourceOrder { get; set; }
+        /// <summary>The order used until an administrator changes it.</summary>
+        public List<string> DefaultSourceOrder { get; set; }
+        public bool NotifyFullScans { get; set; }
+        public bool NotifySeriesScans { get; set; }
         public bool ScanNeeded { get; set; }
         public string Version { get; set; }
         public int ReviewedRevision { get; set; }
@@ -238,6 +256,8 @@ namespace EpisodeCompass.Server
         public List<string> Ignored { get; set; }
         /// <summary>Pinned episode lists by series ID; 0 is the aired order.</summary>
         public Dictionary<string, int> EpisodeLists { get; set; }
+        /// <summary>Series set to one episode source, by series ID.</summary>
+        public Dictionary<string, string> SeriesSources { get; set; }
     }
 
     [Authenticated(Roles = "Admin")]
@@ -278,7 +298,7 @@ namespace EpisodeCompass.Server
             if (!request.Enhancement)
             {
                 var found = all.Select(s => Plugin.Results.Find(s.ItemId)).Where(r => r != null).ToList();
-                details.Add("Source: " + (options.UsesSonarr ? "Sonarr with TVmaze fallback" : "TVmaze") +
+                details.Add("Source: " + ScanService.DescribeSources(options) +
                     "; specials " + (options.IncludeSpecials ? "included" : "excluded"));
                 details.Add("Series: " + all.Count + " in Emby, " + found.Count + " scanned (" +
                     string.Join(", ", found.GroupBy(r => r.State).Select(g => g.Key + " " + g.Count())) + ")");
@@ -311,6 +331,14 @@ namespace EpisodeCompass.Server
                 language = requested.Code;
             else if (requested != null && request.BadgeWords == null)
                 badgeNote = "The badge words for that language were not drawn, so the previous badge words were kept.";
+            var order = saved.SourceOrder;
+            if (request.SourceOrder != null)
+            {
+                order = ParseSources(request.SourceOrder);
+                if (order.Count == 0) throw new ArgumentException("Turn on at least one episode source.");
+                // The default is stored as no choice, so a later change of default reaches installs that never changed it.
+                if (order.SequenceEqual(Settings.DefaultSources)) order = null;
+            }
             var updated = new Settings
             {
                 SonarrUrl = url,
@@ -322,6 +350,9 @@ namespace EpisodeCompass.Server
                 ShowContinuingBadge = request.ShowContinuingBadge,
                 ShowEndedBadge = request.ShowEndedBadge,
                 BadgeLanguage = language,
+                SourceOrder = order,
+                NotifyFullScans = request.NotifyFullScans,
+                NotifySeriesScans = request.NotifySeriesScans,
                 ReviewedRevision = Settings.CurrentRevision
             };
             Plugin.SettingsLock.Save(ScanRunning, () =>
@@ -473,6 +504,8 @@ namespace EpisodeCompass.Server
             if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
 
             Plugin.TvMazeIds.Set(series.ItemIds, request.TvMazeId);
+            // A hand-picked TVmaze show implies TVmaze, so an earlier choice of another source no longer applies.
+            if (request.TvMazeId.HasValue) Plugin.SeriesSources.Set(series.ItemIds, null);
             var scan = Start(series.ItemId);
             return new MessageDto
             {
@@ -559,6 +592,8 @@ namespace EpisodeCompass.Server
             if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
             if (request.ListId < 0) return new MessageDto { Message = "That episode list is not valid." };
             if (ScanRunning) return new MessageDto { Message = "A scan is running. Try again when it finishes." };
+            if (request.ListId > 0 && Plugin.SeriesSources.Find(series.ItemIds) == EpisodeSource.Emby)
+                return new MessageDto { Message = "This series is set to use Emby metadata, which has no alternate episode lists. Set Episode source to Automatic or TVmaze first." };
 
             Plugin.EpisodeLists.Set(series.ItemIds, request.ListId);
             var scan = Start(series.ItemId);
@@ -573,6 +608,47 @@ namespace EpisodeCompass.Server
         }
 
         private static bool ScanRunning => Plugin.Scans.Status.State == JobState.Running;
+
+        public object Post(SetSeriesSource request)
+        {
+            var series = Plugin.Library.GetSeries().FirstOrDefault(s => s.ItemId == request.SeriesId);
+            if (series == null) return new MessageDto { Message = "That series was not found in Emby." };
+            EpisodeSource? source = null;
+            if (!string.IsNullOrEmpty(request.Source))
+            {
+                var parsed = ParseSources(new[] { request.Source });
+                if (parsed.Count == 0) return new MessageDto { Message = "That episode source is not valid." };
+                source = parsed[0];
+            }
+            if (source.HasValue && source != EpisodeSource.TvMaze && Plugin.TvMazeIds.Find(series.ItemIds).HasValue)
+                return new MessageDto { Message = "This series is matched by hand to a TVmaze show. Remove the TVmaze match first." };
+            if (source == EpisodeSource.Emby && Plugin.EpisodeLists.Find(series.ItemIds) > 0)
+                return new MessageDto { Message = "A TVmaze episode list is chosen for this series. Set Episode list to Choose automatically first." };
+            if (source == EpisodeSource.Sonarr && !ReadSavedOrDefault().UsesSonarr)
+                return new MessageDto { Message = "Sonarr is not set up. Enter its URL and API key in the settings first." };
+            try
+            {
+                Plugin.SettingsLock.Change(ScanRunning, () => Plugin.SeriesSources.Set(series.ItemIds, source));
+            }
+            catch (InvalidOperationException error)
+            {
+                return new MessageDto { Message = error.Message };
+            }
+            var scan = Start(series.ItemId);
+            return new MessageDto
+            {
+                Success = true,
+                Message = (source.HasValue
+                        ? "The series now uses " + ScanService.SourceName(source.Value) + " only. "
+                        : "The series follows the source order again. ") +
+                    (scan.Success ? "Scanning the series now." : "Scan the series to see the result.")
+            };
+        }
+
+        private static List<EpisodeSource> ParseSources(IEnumerable<string> names) =>
+            names.Select(n => Enum.TryParse<EpisodeSource>((n ?? "").Trim(), true, out var s) && Enum.IsDefined(typeof(EpisodeSource), s)
+                    ? (EpisodeSource?)s : null)
+                .Where(s => s.HasValue).Select(s => s.Value).Distinct().ToList();
 
         public async Task<object> Post(TestSonarr request)
         {
@@ -617,6 +693,7 @@ namespace EpisodeCompass.Server
             var hidden = new List<string>();
             var chosen = new Dictionary<string, int>();
             var pinned = new Dictionary<string, int>();
+            var forced = new Dictionary<string, string>();
             for (var i = 0; i < local.Count; i++)
             {
                 var ids = local[i].ItemIds;
@@ -625,6 +702,8 @@ namespace EpisodeCompass.Server
                 if (tvMazeId.HasValue) chosen[id] = tvMazeId.Value;
                 var list = Plugin.EpisodeLists.Find(ids);
                 if (list.HasValue) pinned[id] = list.Value;
+                var source = Plugin.SeriesSources.Find(ids);
+                if (source.HasValue) forced[id] = source.Value.ToString();
                 if (Plugin.BadgeOverrides.IsHidden(ids, null)) hidden.Add(id);
                 hidden.AddRange(series[i].Seasons.Where(s => Plugin.BadgeOverrides.IsHidden(ids, s.Number))
                     .Select(s => id + ":" + s.Number));
@@ -636,6 +715,7 @@ namespace EpisodeCompass.Server
                 TvMazeIds = chosen,
                 Ignored = ignored,
                 EpisodeLists = pinned,
+                SeriesSources = forced,
                 ScanNeeded = Plugin.Results.ScanNeeded(ReadSavedOrDefault()),
                 Scan = scan,
                 Series = series,
@@ -702,6 +782,10 @@ namespace EpisodeCompass.Server
             SeriesBadgeCurrentSeasonOnly = s.SeriesBadgeCurrentSeasonOnly,
             ShowContinuingBadge = s.ShowContinuingBadge,
             ShowEndedBadge = s.ShowEndedBadge,
+            SourceOrder = s.Sources.Select(x => x.ToString()).ToList(),
+            DefaultSourceOrder = Settings.DefaultSources.Select(x => x.ToString()).ToList(),
+            NotifyFullScans = s.NotifyFullScans,
+            NotifySeriesScans = s.NotifySeriesScans,
             BadgeLanguage = s.BadgeLanguage,
             DrawnLanguage = Plugin.BadgeWords.For(s.BadgeLanguage).Language,
             BadgeLanguages = Badges.BadgeLanguages.All.Select(l => new BadgeLanguageDto

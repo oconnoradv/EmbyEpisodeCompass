@@ -62,6 +62,24 @@ namespace EpisodeCompass.Core
     /// <summary>Episode orders Emby can display (Series.DisplayOrder), plus the TVmaze alternate lists.</summary>
     public enum EpisodeOrder { Aired, Dvd, Absolute, Other }
 
+    /// <summary>Where the expected episode list comes from.</summary>
+    public enum EpisodeSource { Emby, Sonarr, TvMaze }
+
+    /// <summary>
+    /// What Emby's own metadata says about a series: the missing-episode placeholders Emby created from its metadata
+    /// provider, and the series status. Emby's real episodes are read separately.
+    /// </summary>
+    public sealed class EmbyMetadata
+    {
+        /// <summary>Emby's placeholder ("virtual") episodes, missing or not yet aired.</summary>
+        public List<ExpectedEpisode> Placeholders { get; set; } = new List<ExpectedEpisode>();
+        public AiringStatus Status { get; set; }
+        /// <summary>TheTVDB or TheMovieDb when the series has that provider's ID; null otherwise.</summary>
+        public string Provider { get; set; }
+        /// <summary>When Emby last refreshed the series metadata; null when unknown.</summary>
+        public DateTimeOffset? Refreshed { get; set; }
+    }
+
     /// <summary>
     /// One source episode. Key identifies it across scans: the TVmaze episode ID when there is one (also for
     /// alternate lists, which link to the aired episode), otherwise the source, list and season/episode number.

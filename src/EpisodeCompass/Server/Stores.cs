@@ -25,20 +25,47 @@ namespace EpisodeCompass.Server
         /// </summary>
         public string BadgeLanguage { get; set; }
         /// <summary>
+        /// The episode sources to try, in order; a source that is left out is turned off. Null uses
+        /// <see cref="DefaultSources"/>. A series moves to the next source only when the earlier one has nothing for it.
+        /// </summary>
+        public List<EpisodeSource> SourceOrder { get; set; }
+        /// <summary>Notify through Emby when a full scan (scheduled or started on the plugin page) ends.</summary>
+        public bool NotifyFullScans { get; set; } = true;
+        /// <summary>Also notify for single-series scans and the automatic refreshes after episode files change.</summary>
+        public bool NotifySeriesScans { get; set; }
+        /// <summary>
         /// Raise this when a setting is added, and mark its field with the same data-since value,
         /// so administrators are prompted to review it.
         /// </summary>
-        public const int CurrentRevision = 4;
+        public const int CurrentRevision = 5;
+
+        /// <summary>
+        /// Emby metadata stays off until its missing-episode placeholders are confirmed reliable on live Emby 4.9 and
+        /// 4.11 servers; administrators can turn it on and move it first under Source order.
+        /// </summary>
+        public static readonly IReadOnlyList<EpisodeSource> DefaultSources = new[] { EpisodeSource.Sonarr, EpisodeSource.TvMaze };
 
         /// <summary>The settings revision an administrator last saved; 0 if never saved.</summary>
         public int ReviewedRevision { get; set; }
 
+        /// <summary>Sonarr has an address; whether scans use it also depends on <see cref="Sources"/>.</summary>
         public bool UsesSonarr => !string.IsNullOrWhiteSpace(SonarrUrl);
+
+        /// <summary>The sources to try, in order, without repeats.</summary>
+        public IReadOnlyList<EpisodeSource> Sources =>
+            (SourceOrder == null || SourceOrder.Count == 0 ? DefaultSources : SourceOrder).Distinct().ToList();
+
+        /// <summary>Sonarr is set up and turned on in the source order.</summary>
+        public bool SonarrEnabled => UsesSonarr && Sources.Contains(EpisodeSource.Sonarr);
+
+        internal string SourcesKey => string.Join(",", Sources);
 
         /// <summary>
         /// The settings that change scan results. Changing any of them asks for a new full scan, so add new ones here.
+        /// The default source order adds nothing, so results from earlier versions stay current.
         /// </summary>
-        internal string ScanFingerprint => (SonarrUrl ?? "").TrimEnd('/') + "|" + IncludeSpecials;
+        internal string ScanFingerprint => (SonarrUrl ?? "").TrimEnd('/') + "|" + IncludeSpecials +
+            (Sources.SequenceEqual(DefaultSources) ? "" : "|" + SourcesKey);
 
         internal Settings WithApiKey(string key)
         {
@@ -129,6 +156,10 @@ namespace EpisodeCompass.Server
         public DateTimeOffset Started { get; set; }
         public string SonarrUrl { get; set; }
         public bool IncludeSpecials { get; set; }
+        /// <summary>The source order the scan used; null for scans saved by earlier versions (the default order).</summary>
+        public string Sources { get; set; }
+        /// <summary>Identifies the run across a restart, so it is reported once; null for earlier versions.</summary>
+        public string RunId { get; set; }
     }
 
     /// <summary>Cached scan results, keyed by the primary Emby series item ID.</summary>

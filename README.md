@@ -18,7 +18,8 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
   episode accepted as a known gap, none in Emby) or **Unknown**, plus
   whether the show is continuing or ended.
 - Shows missing aired episodes and upcoming episodes separately, per series and per season.
-- Uses [Sonarr](https://sonarr.tv) (optional) or [TVmaze](https://www.tvmaze.com) for the expected episode list.
+- Uses [Sonarr](https://sonarr.tv) (optional), [TVmaze](https://www.tvmaze.com) or, when you turn it on, Emby's own
+  TheTVDB/TheMovieDb metadata for the expected episode list, in an order you choose and per series if needed.
 - Adds missing/upcoming badges, and optional Continuing/Ended badges, to series and season posters. Original artwork
   is not changed.
 - Lists series that need attention (unmatched or unverified) and suggests TVDB/IMDb IDs on request.
@@ -31,7 +32,8 @@ EpisodeCompass is an independent project. It is not affiliated with Emby, Sonarr
 - Scans daily on a schedule, on demand for everything or for one series, and about two minutes after episode files are
   added or removed (including for newly added series, once a full scan has completed).
 - Resumes an interrupted full scan: one started within 6 hours skips series that were already checked, unless the
-  Sonarr URL or specials setting has changed. Failed and unmatched series are always retried.
+  Sonarr URL, specials setting or source order has changed. Failed and unmatched series are always retried.
+- Optionally sends scan results through Emby's notification services (see [Notifications](#notifications)).
 
 ## Install
 
@@ -51,11 +53,14 @@ cache.
 
 ## Set up
 
-On first install the settings are unlocked. Sonarr is optional; TVmaze is used by default.
+On first install the settings are unlocked. Sonarr is optional; TVmaze is used by default. The settings are grouped
+into **Episode sources**, **Poster badges** and **Notifications**. Select a heading to show or hide a group; a closed
+group shows a one-line summary. Groups with new or invalid settings open by themselves.
 
 | Setting | Notes |
 |---|---|
-| Sonarr URL | The address you open Sonarr with, for example `http://sonarr.example:8989`, including any URL base. Sonarr v3 API or later. |
+| Source order | Which sources are used, and in which order. Default: Sonarr (when set up), then TVmaze; Emby metadata is off. See [Episode sources](#episode-sources). |
+| Sonarr URL | The address you open Sonarr with, for example `http://sonarr.example:8989`, including any URL base. Sonarr v3 API or later. Used only while Sonarr is on in Source order. |
 | Sonarr API key | From Sonarr under **Settings > General**. Stored on the server and never sent back to the browser. |
 | Include specials | Off by default, because specials are often numbered differently between sources. |
 | Missing / upcoming badges | Both on by default. Shown as a banner along the bottom of series and season posters and thumbs. |
@@ -63,12 +68,55 @@ On first install the settings are unlocked. Sonarr is optional; TVmaze is used b
 | Continuing badge | On by default. Shown on series posters only, when the source says the show is continuing. |
 | Ended badge | Off by default. Shown on series posters only, when the source says the show has ended. |
 | Badge language | The language of the words on poster badges, for every user. See below. |
+| Notify for full scans | On by default, but nothing is sent until you add the events in Emby. See [Notifications](#notifications). |
+| Notify for single-series scans | Off by default. Also covers the automatic refresh after episode files change. |
 
 Saving locks the settings; use the **Settings** switch to unlock them. **Save** while locked changes nothing and says
 so. Messages such as this, save results and errors appear in a highlighted box beside the switch. Starting a scan also
 locks them. When a saved
-change needs a new scan (Sonarr URL, specials, or a replaced Sonarr key after failures), the **Scan** section opens and
+change needs a new scan (Sonarr URL, specials, source order, or a replaced Sonarr key after failures), the **Scan**
+section opens and
 turns orange until a full scan finishes.
+
+### Episode sources
+
+Each series is checked against the first source in **Source order** that has it. A series moves to the next source
+only when a source has nothing for it (for example Sonarr does not have the series, or Emby has no placeholders for
+it), never after a failure: if Sonarr cannot be reached, the scan fails and says so. The card lists the sources that
+were skipped and why. Turn a source off to skip it; with only one source on, every series uses that source.
+
+- **Sonarr**: your Sonarr server. Skipped until a Sonarr URL is set.
+- **TVmaze**: the public TVmaze service, including DVD and other alternate episode lists.
+- **Emby metadata**: the missing-episode placeholders Emby creates from TheTVDB or TheMovieDb. It needs no network
+  access, but it is only as current as Emby's last metadata refresh of the series, and only in the series' display
+  order (there are no alternate lists). A series without placeholders is passed to the next source, never reported as
+  complete, because Emby's metadata then cannot show whether anything is missing. It is **off by default** while Emby's
+  placeholders are checked on more Emby Server versions; to use it, turn it on and move it up.
+
+The **Episode source** choice on a series card makes that series use one source only; it then stays
+**Unknown** when that source has nothing for it. **Automatic (source order)** undoes this. A series matched by hand to
+a TVmaze show always uses TVmaze, and a series with a pinned TVmaze episode list skips Emby metadata.
+
+Upgrading keeps the previous behaviour (Sonarr, then TVmaze) and does not ask for a new scan. Changing the order does.
+
+### Notifications
+
+Episode Compass can report the end of a scan through the notification services set up in Emby under
+**Settings > Notifications** (email, Pushover, the Emby apps and so on). Nothing is sent until you add one or more
+Episode Compass events there and choose who receives them:
+
+| Event | Sent when |
+|---|---|
+| Scan completed | Every series was checked. Includes the number with missing aired episodes. |
+| Scan needs attention | The scan finished, but some series could not be refreshed, matched or checked. |
+| Scan failed | The scan stopped with an error, for example Sonarr could not be reached. |
+| Scan cancelled | The scan was cancelled. |
+| Scan interrupted | A full scan did not finish because Emby Server restarted. Sent after the restart. |
+
+In the plugin settings, choose whether full scans (scheduled, or started on the page) and single-series scans
+(including the automatic refresh after episode files change) send notifications. Each scan sends at most one message,
+with counts only: no series names, addresses or keys. A failed scheduled scan also fails Emby's scheduled task, so
+Emby's own task-failure notification still applies.
 
 ### Control panel language
 
@@ -118,7 +166,8 @@ The schedule is the **Scan TV series availability** task under Emby's **Schedule
 
 - Series are matched by TVDB or IMDb ID only, never by name. A series without either ID is **Unknown**.
 - When Sonarr is configured, series that Sonarr does not have are looked up in TVmaze. If Sonarr cannot be reached or
-  rejects the key, the scan fails and says so; it does not silently switch to TVmaze.
+  rejects the key, the scan fails and says so; it does not silently switch to TVmaze. The order of sources can be
+  changed, and Emby's own metadata added; see [Episode sources](#episode-sources).
 - Only episodes Emby has in its library count. Run an Emby library scan after adding files.
 - Multi-episode files (for example `S01E02-E03`) count for every episode they cover.
 - Files are matched by season and episode number first. Files whose numbers the source does not list are then matched
@@ -208,6 +257,8 @@ Scanning sends TVDB or IMDb IDs, or a TVmaze ID you chose, to TVmaze (and reques
 configured). For series with a numbering mismatch it also asks TVmaze for that show's alternate episode lists, using the
 same rate limiting and cache. **Suggest an ID** also sends that series' title to TVmaze, only when you select it. Your browser then loads
 the suggested posters directly from TVmaze, or from the image host Sonarr links to. There is no telemetry.
+Emby metadata, when turned on, is read from Emby's own library; the plugin sends nothing for it. Notifications contain
+counts only and are delivered by the Emby notification services you configure.
 Settings and results are stored in Emby's `plugins\configurations\EpisodeCompass` folder. The Sonarr API key is stored
 there encrypted; the encryption key is `episodecompass.key` in Emby's `data` folder. This protects a copied or shared
 settings file, but not against someone who can read both files (including a full server backup), so protect the Emby
@@ -236,6 +287,8 @@ is pattern based, so read the text before submitting. Issues are public; report 
   clients are untested.
 - Badge words other than English and German, and the Japanese control panel, are AI-drafted and have not been reviewed
   by native speakers. Please report corrections through **Support**.
+- Emby metadata as a source and the scan notifications have not yet been checked on a real Emby Server. Whether Emby
+  keeps missing-episode placeholders depends on its library settings and version; without them the source is skipped.
 
 ## Build
 

@@ -522,6 +522,165 @@ public class ScanServiceTests : IDisposable
         Assert.Equal("AVIF", Assert.Single(result.UnbadgeableArtwork).Format);
     }
 
+    private ScanService WithSources(SeriesSources forced = null, TvMazeIds chosen = null, EpisodeListPins pins = null) =>
+        new(library, settings, results, new TvMazeClient(new HttpClient(tvMaze), TimeSpan.Zero, (_, _) => Task.CompletedTask),
+            s => new SonarrClient(s.SonarrUrl, s.SonarrApiKey, new HttpClient(sonarr)), () => DateTimeOffset.UtcNow, _ => { },
+            chosen: chosen, pins: pins, sources: forced);
+
+    private void EmbyPlaceholders(string id, params (int Season, int Number)[] placeholders) =>
+        library.Metadata[id] = new EmbyMetadata
+        {
+            Provider = "TheTVDB", Status = AiringStatus.Ended, Refreshed = new DateTimeOffset(2024, 5, 6, 0, 0, 0, TimeSpan.Zero),
+            Placeholders = placeholders.Select(p => new ExpectedEpisode
+            {
+                Season = p.Season, Number = p.Number, AirDate = new DateTime(2020, 1, 1)
+            }).ToList()
+        };
+
+    [Fact]
+    public async Task EmbyFirstUsesItsPlaceholdersWithoutAskingOtherSources()
+    {
+        settings.Write(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Emby, EpisodeSource.TvMaze } });
+        library.Add("1", "Show", "100", null, (1, 1));
+        EmbyPlaceholders("1", (1, 2));
+
+        var result = await Scan();
+
+        Assert.Equal("Emby (TheTVDB)", result.Source);
+        Assert.Equal(CompletionState.Missing, result.State);
+        Assert.Equal(1, result.Missing);
+        Assert.Equal(AiringStatus.Ended, result.Airing);
+        Assert.Contains(result.Notes, n => n.Contains("2024-05-06"));
+        Assert.Empty(tvMaze.Requests);
+    }
+
+    [Fact]
+    public async Task EmbyWithoutPlaceholdersPassesTheSeriesOnAndSaysWhy()
+    {
+        settings.Write(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Emby, EpisodeSource.TvMaze } });
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+
+        var result = await Scan();
+
+        Assert.Equal("TVmaze", result.Source);
+        Assert.Contains(result.Notes, n => n.Contains("no missing-episode placeholders"));
+    }
+
+    [Fact]
+    public async Task SeriesForcedToEmbyWithoutPlaceholdersStaysUnknown()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        var forced = new SeriesSources(Path.Combine(folder, "series-sources.json"));
+        forced.Set(new[] { "1" }, EpisodeSource.Emby);
+
+        await WithSources(forced).TryStart("1", true, CancellationToken.None);
+
+        var result = results.Find("1");
+        Assert.Equal(CompletionState.Unknown, result.State);
+        Assert.Contains("no missing-episode placeholders", result.Message);
+        Assert.Empty(tvMaze.Requests);
+    }
+
+    [Fact]
+    public async Task ForcedSourceIsUsedEvenWhenTheOrderTurnsItOff()
+    {
+        settings.Write(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Emby } });
+        library.Add("1", "Show", "100", null, (1, 1));
+        EmbyPlaceholders("1", (1, 2));
+        TvMazeShow(100);
+        var forced = new SeriesSources(Path.Combine(folder, "series-sources.json"));
+        forced.Set(new[] { "1" }, EpisodeSource.TvMaze);
+
+        await WithSources(forced).TryStart("1", true, CancellationToken.None);
+
+        Assert.Equal("TVmaze", results.Find("1").Source);
+        Assert.Equal(EpisodeSource.TvMaze, new SeriesSources(Path.Combine(folder, "series-sources.json")).Find(new[] { "1" }));
+    }
+
+    [Fact]
+    public async Task HandMatchedTvMazeShowStaysUnknownWhileTvMazeIsTurnedOff()
+    {
+        settings.Write(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Emby } });
+        library.Add("1", "Show", "100", null, (1, 1));
+        EmbyPlaceholders("1", (1, 2));
+        var chosen = new TvMazeIds(Path.Combine(folder, "tvmaze-ids.json"));
+        chosen.Set(new[] { "1" }, 7);
+
+        await WithSources(chosen: chosen).TryStart("1", true, CancellationToken.None);
+
+        var result = results.Find("1");
+        Assert.Equal(CompletionState.Unknown, result.State);
+        Assert.Contains("TVmaze is turned off", result.Message);
+        Assert.Empty(tvMaze.Requests);
+    }
+
+    [Fact]
+    public async Task SonarrFailureFailsTheScanEvenWithOtherSourcesAfterIt()
+    {
+        settings.Write(new Settings
+        {
+            SonarrUrl = "http://sonarr.test/base", SonarrApiKey = "test-key",
+            SourceOrder = new List<EpisodeSource> { EpisodeSource.Sonarr, EpisodeSource.Emby, EpisodeSource.TvMaze }
+        });
+        library.Add("1", "Show", "100", null, (1, 1));
+        EmbyPlaceholders("1", (1, 2));
+        TvMazeShow(100);
+        sonarr.On("/base/api/v3/series", "nope", HttpStatusCode.InternalServerError);
+
+        var result = await Scan();
+
+        Assert.Equal(JobState.Failed, service.Status.State);
+        Assert.Empty(tvMaze.Requests);
+        Assert.NotNull(result.Error);
+        Assert.Null(result.Source);
+    }
+
+    [Fact]
+    public async Task OnlyAChangedSourceOrderAsksForAFullScan()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        await Scan();
+
+        Assert.False(results.ScanNeeded(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Sonarr, EpisodeSource.TvMaze } }));
+        Assert.True(results.ScanNeeded(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.Emby, EpisodeSource.TvMaze } }));
+    }
+
+    [Fact]
+    public async Task UnfinishedScanIsNotResumedUnderADifferentSourceOrder()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        await Scan();
+        results.Unfinished = new UnfinishedScan { Started = DateTimeOffset.UtcNow.AddHours(-1), SonarrUrl = "" };
+        settings.Write(new Settings { SourceOrder = new List<EpisodeSource> { EpisodeSource.TvMaze, EpisodeSource.Emby } });
+        tvMaze.Requests.Clear();
+
+        await Scan();
+
+        Assert.Equal(1, tvMaze.Requests.Count(r => r.StartsWith("/lookup")));
+    }
+
+    [Fact]
+    public async Task FinishedScansReportTheirTriggerAndCounts()
+    {
+        library.Add("1", "Show", "100", null, (1, 1));
+        TvMazeShow(100);
+        var outcomes = new List<ScanOutcome>();
+        service.Finished += outcomes.Add;
+
+        await service.TryStart(null, true, CancellationToken.None, trigger: ScanTrigger.Scheduled);
+        await service.TryStartSeries(new[] { "1" }, CancellationToken.None);
+
+        Assert.Equal(2, outcomes.Count);
+        var full = outcomes[0];
+        Assert.Equal((ScanTrigger.Scheduled, true, JobState.Completed, 1, 1), (full.Trigger, full.FullScan, full.State, full.Total, full.Missing));
+        Assert.Equal((ScanTrigger.LibraryChange, false), (outcomes[1].Trigger, outcomes[1].FullScan));
+        Assert.NotEqual(full.RunId, outcomes[1].RunId);
+    }
+
     private sealed class FakeLibrary : ILocalLibrary
     {
         private readonly List<(LocalSeries Series, List<LocalEpisode> Episodes)> items = new();
@@ -546,6 +705,8 @@ public class ScanServiceTests : IDisposable
             return items.Select(i => i.Series).ToList();
         }
         public IReadOnlyList<LocalEpisode> GetEpisodes(LocalSeries series) => items.Single(i => i.Series == series).Episodes;
+        public Dictionary<string, EmbyMetadata> Metadata { get; } = new();
+        public EmbyMetadata GetMetadata(LocalSeries series) => Metadata.TryGetValue(series.ItemId, out var found) ? found : null;
         public void SetProviderIds(IReadOnlyCollection<string> itemIds, ExternalIds ids) { }
 
         public List<ArtworkIssue> Artwork { get; set; } = new();

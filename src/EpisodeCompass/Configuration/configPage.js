@@ -28,6 +28,14 @@ function (BaseView, loading, globalize, localization, german, japanese) {
     var scanStates = { Completed: 'Completed', Failed: 'Failed', Cancelled: 'Cancelled' };
     var kindLabels = { missing: 'Missing', upcoming: 'Upcoming', continuing: 'Continuing', ended: 'Ended' };
     var badgeKinds = ['missing', 'upcoming', 'continuing', 'ended'];
+    var sourceIds = ['Emby', 'Sonarr', 'TvMaze'];
+    var sourceNames = { Emby: 'Emby metadata', Sonarr: 'Sonarr', TvMaze: 'TVmaze' };
+    var sourceHelp = {
+        Emby: 'Missing-episode placeholders that Emby creates from TheTVDB or TheMovieDb. Only as current as Emby\u2019s last metadata refresh, and only in the series\u2019 display order. A series without placeholders moves to the next source.',
+        Sonarr: 'Your Sonarr server. Used only when a Sonarr URL is set.',
+        TvMaze: 'The public TVmaze service, including DVD and other alternate episode lists.'
+    };
+    var sourceOnly = { Emby: 'Emby metadata only', Sonarr: 'Sonarr only', TvMaze: 'TVmaze only' };
     // Emby display language codes that share a bundled badge language.
     var badgeAliases = { no: 'nb', nn: 'nb', zh: 'zh-hans', 'zh-cn': 'zh-hans', 'zh-sg': 'zh-hans', 'zh-tw': 'zh-hant',
         'zh-hk': 'zh-hant', 'zh-mo': 'zh-hant', 'pt-pt': 'pt' };
@@ -352,6 +360,54 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         return block;
     }
 
+    // Which source the series uses: the source order, or one source chosen for this series.
+    function sourceBlock(view, series) {
+        var forced = (view.data.SeriesSources || {})[series.ItemId];
+        var matched = (view.data.TvMazeIds || {})[series.ItemId];
+        var current = matched ? 'TvMaze' : forced || 'auto';
+        var summary = current === 'auto' ? t('Automatic (source order)') : t(sourceOnly[current]);
+        var block = foldout(view, series.ItemId + ':source', t('Episode source: {choice}', { choice: summary }));
+        block.classList.add('ecEpisodeList');
+        var row = element('div', 'ecRow');
+        var label = element('label', 'ecField ecListPick');
+        label.appendChild(element('span', '', t('Episode source')));
+        var select = element('select');
+        var choices = ['auto', 'Emby', 'Sonarr', 'TvMaze'].filter(function (id) {
+            return id !== 'Sonarr' || (view.settings && view.settings.SonarrUrl) || current === 'Sonarr';
+        });
+        choices.forEach(function (id) {
+            var option = element('option', '', id === 'auto' ? t('Automatic (source order)') : t(sourceOnly[id]));
+            option.value = id;
+            select.appendChild(option);
+        });
+        select.value = current;
+        var locked = view.locked !== false;
+        select.disabled = locked || view.scanRunning || !!matched;
+        select.title = matched ? t('Matched by hand to TVmaze. Remove the TVmaze match to choose another source.')
+            : locked ? t('Unlock Settings to change.') : '';
+        select.setAttribute('aria-label', t('Episode source for {name}', { name: series.Name }));
+        select.addEventListener('change', function () {
+            view.setSeriesSource(series.ItemId, select.value === 'auto' ? null : select.value);
+        });
+        label.appendChild(select);
+        row.appendChild(label);
+        block.appendChild(row);
+        block.appendChild(element('div', 'ecNote', t('A series with one source never moves to another source; it stays Unknown when that source has nothing for it.')));
+        return block;
+    }
+
+    // Every source, in the saved order, with the ones turned off after the ones turned on.
+    function draftSources(order) {
+        var on = order.filter(function (id) { return sourceIds.indexOf(id) >= 0; });
+        return on.map(function (id) { return { id: id, on: true }; }).concat(sourceIds.filter(function (id) {
+            return on.indexOf(id) < 0;
+        }).map(function (id) { return { id: id, on: false }; }));
+    }
+
+    function sourceText(order) {
+        return order.map(function (id) { return t(sourceNames[id] || id); }).join(' \u2192 ');
+    }
+
     function gapLabel(gap) {
         return t('S{season}E{number}', { season: gap.Season, number: gap.Number }) + (gap.Title ? ' \u2013 ' + gap.Title : '');
     }
@@ -488,6 +544,7 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         }
         var list = episodeListBlock(view, series);
         if (list) card.appendChild(list);
+        if (series.LastAttempt || (view.data.SeriesSources || {})[series.ItemId]) card.appendChild(sourceBlock(view, series));
         if (series.Message) card.appendChild(element('div', 'ecNote', m(series.Message)));
         if (series.Error)
             card.appendChild(element('div', 'ecNote', t('Last refresh failed {when}: {error}', { when: when(series.LastAttempt), error: m(series.Error) })));
@@ -613,6 +670,8 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         this.manual = {};
         this.manualText = {};
         this.openDetails = {};
+        this.groupOpen = {};
+        this.sourceDraft = [];
         this.localize();
 
         view.querySelector('#ecLock').addEventListener('change', function () { self.changeLock(this.checked); });
@@ -638,6 +697,16 @@ function (BaseView, loading, globalize, localization, german, japanese) {
             return false;
         });
         view.querySelector('#ecTest').addEventListener('click', function () { self.test(); });
+        view.querySelector('#ecSourceReset').addEventListener('click', function () {
+            self.sourceDraft = draftSources((self.settings || {}).DefaultSourceOrder || []);
+            self.renderSources();
+        });
+        view.querySelectorAll('.ecGroup').forEach(function (group) {
+            group.addEventListener('toggle', function () { self.groupOpen[group.id] = group.open; });
+        });
+        view.querySelectorAll('#ecSettings input[type="checkbox"], #ecBadgeLanguage').forEach(function (input) {
+            input.addEventListener('change', function () { self.renderGroupStates(); });
+        });
         view.querySelector('#ecBadgeLanguage').addEventListener('change', function () { self.renderBadgeLanguage(); });
         view.querySelectorAll('.ecReportCorrection').forEach(function (link) {
             link.addEventListener('click', function (e) {
@@ -1070,7 +1139,102 @@ function (BaseView, loading, globalize, localization, german, japanese) {
     View.prototype.markInvalid = function (ids) {
         this.view.querySelectorAll('.ecInvalid').forEach(function (node) { node.classList.remove('ecInvalid'); });
         var view = this.view;
-        ids.forEach(function (id) { view.querySelector(id).closest('.inputContainer').classList.add('ecInvalid'); });
+        ids.forEach(function (id) {
+            var field = view.querySelector(id).closest('.inputContainer');
+            field.classList.add('ecInvalid');
+            var group = field.closest('.ecGroup');
+            if (group) group.open = true;
+        });
+    };
+
+    // Groups open when they hold something to review or fix; otherwise they keep the state the administrator chose.
+    View.prototype.openGroups = function () {
+        var self = this;
+        var s = this.settings || {};
+        this.view.querySelectorAll('.ecGroup').forEach(function (group) {
+            if (!s.ReviewedRevision || group.querySelector('.ecNew, .ecInvalid')) group.open = true;
+            else if (self.groupOpen[group.id] !== undefined) group.open = self.groupOpen[group.id];
+        });
+    };
+
+    // One line under each group heading says what its settings are, so closed groups still show the essentials.
+    View.prototype.renderGroupStates = function () {
+        var view = this.view;
+        var on = this.sourceDraft.filter(function (s) { return s.on; }).map(function (s) { return s.id; });
+        var sources = on.length ? sourceText(on) : t('No source is turned on.');
+        if (view.querySelector('#ecSpecials').checked) sources += ' \u00B7 ' + t('Specials included');
+        view.querySelector('#ecSourcesState').textContent = sources;
+        var badges = [['#ecMissingBadges', 'missing'], ['#ecUpcomingBadges', 'upcoming'], ['#ecContinuingBadge', 'continuing'],
+            ['#ecEndedBadge', 'ended']].filter(function (b) { return view.querySelector(b[0]).checked; })
+            .map(function (b) { return t(kindLabels[b[1]]); });
+        var language = view.querySelector('#ecBadgeLanguage').value;
+        view.querySelector('#ecBadgesState').textContent = (badges.length ? badges.join(', ') : t('No badges')) +
+            (language ? ' \u00B7 ' + languageName(language) : '');
+        var full = view.querySelector('#ecNotifyFull').checked, series = view.querySelector('#ecNotifySeries').checked;
+        view.querySelector('#ecNotifyState').textContent = full && series ? t('Full and single-series scans')
+            : full ? t('Full scans') : series ? t('Single-series scans only') : t('Off');
+    };
+
+    View.prototype.renderSources = function () {
+        var self = this;
+        var view = this.view;
+        var list = view.querySelector('#ecSourceOrder');
+        list.textContent = '';
+        var draft = this.sourceDraft;
+        var sonarrSet = !!(this.settings && this.settings.SonarrUrl);
+        draft.forEach(function (item, index) {
+            var row = element('li', 'ecSource' + (item.on ? '' : ' ecSourceOff'));
+            var line = element('div', 'ecRow');
+            var toggle = element('label', 'ecToggle');
+            var box = element('input');
+            box.type = 'checkbox';
+            box.checked = item.on;
+            box.setAttribute('aria-label', t('Use {source}', { source: t(sourceNames[item.id]) }));
+            box.addEventListener('change', function () {
+                item.on = box.checked;
+                self.renderSources();
+            });
+            toggle.appendChild(box);
+            toggle.appendChild(element('span', 'ecSourceName', t(sourceNames[item.id])));
+            line.appendChild(toggle);
+            [[-1, '\u2191', 'Move {source} up'], [1, '\u2193', 'Move {source} down']].forEach(function (move) {
+                var target = index + move[0];
+                var button = themedButton(move[1]);
+                button.setAttribute('aria-label', t(move[2], { source: t(sourceNames[item.id]) }));
+                button.disabled = target < 0 || target >= draft.length;
+                button.addEventListener('click', function () {
+                    draft.splice(target, 0, draft.splice(index, 1)[0]);
+                    self.renderSources();
+                    var again = list.querySelectorAll('li')[target];
+                    var focus = again && again.querySelectorAll('button')[move[0] < 0 ? 0 : 1];
+                    if (focus && !focus.disabled) focus.focus();
+                });
+                line.appendChild(button);
+            });
+            if (!item.on) line.appendChild(element('span', 'ecNote', t('Off')));
+            else if (item.id === 'Sonarr' && !sonarrSet) line.appendChild(element('span', 'ecNote', t('Skipped until a Sonarr URL is set.')));
+            row.appendChild(line);
+            row.appendChild(element('div', 'ecNote', t(sourceHelp[item.id])));
+            list.appendChild(row);
+        });
+        this.renderGroupStates();
+    };
+
+    View.prototype.setSeriesSource = function (seriesId, source) {
+        var self = this;
+        this.clearNotice();
+        call('POST', 'SeriesSource', { SeriesId: seriesId, Source: source }).then(function (result) {
+            if (!result.Success) {
+                self.showError(result.Message);
+                return self.render(true);
+            }
+            self.scanRunning = true;
+            self.notify(m(result.Message), 'apply', 'success');
+            self.refresh();
+        }, function () {
+            self.showError(t('The episode source was not changed.'));
+            self.render(true);
+        });
     };
 
     // Red: a required setting is missing or Sonarr does not work. Orange: unreviewed settings. Green: neither.
@@ -1085,7 +1249,9 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         });
         // A new install pre-selects a badge language; it stays highlighted until saved.
         if (!s.BadgeLanguage) this.view.querySelector('#ecBadgeLanguageBox').classList.add('ecNew');
-        var source = s.SonarrUrl ? t('Using Sonarr, with TVmaze for series it does not have.') : t('Using TVmaze. Sonarr is optional.');
+        var order = (s.SourceOrder || []).filter(function (id) { return id !== 'Sonarr' || s.SonarrUrl; });
+        var source = order.length ? t('Episode sources: {order}.', { order: sourceText(order) })
+            : t('No episode source can be used. Turn on a source, or set up Sonarr.');
         var level = 'success', text = t('Saved.') + ' ' + source;
         if (!reviewed) {
             level = 'warning';
@@ -1093,8 +1259,9 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         } else if (reviewed < s.CurrentRevision) {
             level = 'warning';
             text = t('New settings are available. Review the highlighted fields and save.');
-        }
+        } else if (!order.length) level = 'warning';
         this.markInvalid([]);
+        this.openGroups();
         if (!s.SonarrUrl) return this.setPanel(level, text);
         if (!s.HasSonarrApiKey) {
             this.markInvalid(['#ecSonarrKey']);
@@ -1267,9 +1434,16 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         view.querySelector('#ecCurrentSeason').checked = !!s.SeriesBadgeCurrentSeasonOnly;
         view.querySelector('#ecContinuingBadge').checked = !!s.ShowContinuingBadge;
         view.querySelector('#ecEndedBadge').checked = !!s.ShowEndedBadge;
+        view.querySelector('#ecNotifyFull').checked = !!s.NotifyFullScans;
+        view.querySelector('#ecNotifySeries').checked = !!s.NotifySeriesScans;
         view.querySelector('#ecVersion').textContent = s.Version ? t('Plugin Version: {version}', { version: s.Version }) : '';
         this.settings = s;
+        this.sourceDraft = draftSources(s.SourceOrder || []);
+        view.querySelector('#ecSourceDefault').textContent = t('Default order: {order}. Emby metadata is off by default while its missing-episode placeholders are being checked on more Emby versions; turn it on and move it up to use it.',
+            { order: sourceText(s.DefaultSourceOrder || []) });
+        this.renderSources();
         this.showBadgeLanguage(s);
+        this.renderGroupStates();
         // After saving, the panel stays as it was so the result message remains visible.
         if (!keepPanel) this.settingsLevel = undefined;
         this.checkSettings();
@@ -1286,6 +1460,12 @@ function (BaseView, loading, globalize, localization, german, japanese) {
             return;
         }
         this.clearNotice();
+        var sourceOrder = this.sourceDraft.filter(function (s) { return s.on; }).map(function (s) { return s.id; });
+        if (!sourceOrder.length) {
+            view.querySelector('#ecSourcesGroup').open = true;
+            this.notify(t('Turn on at least one episode source.'), 'saved');
+            return;
+        }
         var candidate = this.candidateWords();
         var problems = [];
         if (candidate.problem)
@@ -1315,6 +1495,9 @@ function (BaseView, loading, globalize, localization, german, japanese) {
                 SeriesBadgeCurrentSeasonOnly: view.querySelector('#ecCurrentSeason').checked,
                 ShowContinuingBadge: view.querySelector('#ecContinuingBadge').checked,
                 ShowEndedBadge: view.querySelector('#ecEndedBadge').checked,
+                SourceOrder: sourceOrder,
+                NotifyFullScans: view.querySelector('#ecNotifyFull').checked,
+                NotifySeriesScans: view.querySelector('#ecNotifySeries').checked,
                 BadgeLanguage: candidate.problem ? null : candidate.code,
                 BadgeWords: candidate.problem ? null : candidate.words
             });
@@ -1481,7 +1664,7 @@ function (BaseView, loading, globalize, localization, german, japanese) {
         view.querySelector('#ecIgnoredOption').textContent = t('Ignored ({count})', { count: all.length - active.length });
         view.querySelector('#ecArtworkOption').textContent = t('Artwork without badges ({count})', { count: active.filter(hasUnbadgeableArtwork).length });
         var key = JSON.stringify([shown, this.data.HiddenBadges, this.data.TvMazeIds, this.data.Ignored, this.data.EpisodeLists,
-            this.suggestions, this.manual, this.locked, this.scanRunning]);
+            this.data.SeriesSources, this.suggestions, this.manual, this.locked, this.scanRunning]);
         if (!force && key === this.lastRender) return;
         this.lastRender = key;
 

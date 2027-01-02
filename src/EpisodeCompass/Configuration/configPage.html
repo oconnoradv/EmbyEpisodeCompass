@@ -125,6 +125,19 @@
             .ecOverride > .ecNote { flex: 1 1 100%; }
             .ecDraft { font-weight: 600; }
             .ecDraft[hidden] { display: none; }
+            .ecGroup { border-top: 1px solid #80808050; padding: .5em 0; }
+            .ecGroup:last-child { border-bottom: 1px solid #80808050; }
+            .ecGroup > summary { cursor: pointer; font-weight: 600; padding: .3em 0; }
+            .ecGroup[open] > summary { margin-bottom: .6em; }
+            .ecGroupState { display: block; font-weight: normal; font-size: .85em; opacity: .8; overflow-wrap: anywhere; }
+            .ecGroupLabel { display: block; font-weight: 600; margin-bottom: .3em; }
+            .ecSourceBox { margin: 0 0 1.2em; }
+            .ecSourceBox > button { margin: .3em 0 0; }
+            .ecSourceList { margin: 0; padding-inline-start: 1.6em; }
+            .ecSource { padding: .35em 0; }
+            .ecSource .ecRow > button { margin: 0; min-width: 2.75rem; }
+            .ecSourceOff .ecSourceName { opacity: .6; }
+            .ecSourceName { font-weight: 600; }
             .ecGaps { margin-top: .4em; }
             .ecGaps button { margin: .3em 0 0; }
             .ecGap { display: flex; margin: .2em 0; }
@@ -215,9 +228,21 @@
         <summary><span data-l10n>Settings</span><span class="ecPanelState" id="ecPanelState" role="status" aria-live="polite"></span></summary>
         <form id="ecSettings">
             <fieldset class="ecFields" id="ecFields" disabled>
+            <p class="ecNote" data-l10n>Settings are grouped below. Select a heading to show or hide its settings.</p>
+            <details class="ecGroup" id="ecSourcesGroup">
+            <summary><span data-l10n>Episode sources</span><span class="ecGroupState" id="ecSourcesState"></span></summary>
+            <div class="ecSourceBox" data-since="5">
+                <span class="ecGroupLabel" id="ecSourceOrderLabel" data-l10n>Source order</span>
+                <ol class="ecSourceList" id="ecSourceOrder" aria-labelledby="ecSourceOrderLabel"></ol>
+                <div class="fieldDescription">
+                    <p data-l10n>Each series is checked against the first source that has it. A series moves to the next source only when a source has nothing for it, never after a failure. Turn a source off to skip it; with one source on, every series uses that source. Each series card can also use one source only.</p>
+                    <p id="ecSourceDefault"></p>
+                </div>
+                <button is="emby-button" type="button" class="raised button-submit" id="ecSourceReset"><span data-l10n>Restore the default order</span></button>
+            </div>
             <div class="inputContainer" data-since="1">
                 <input is="emby-input" type="url" id="ecSonarrUrl" label="Sonarr URL (optional)" data-l10n-attrs="label" autocomplete="off" />
-                <div class="fieldDescription"><span data-l10n>Optional. TVmaze is used by default. To use Sonarr, enter the address you open it with, for example:</span> <code>http://sonarr.example:8989</code>. <span data-l10n>Shows that are not in Sonarr still use TVmaze.</span></div>
+                <div class="fieldDescription"><span data-l10n>Optional. Enter the address you open Sonarr with, for example:</span> <code>http://sonarr.example:8989</code>. <span data-l10n>Sonarr is used only while it is turned on in Source order.</span></div>
             </div>
             <div class="inputContainer" data-since="1">
                 <input is="emby-input" type="password" id="ecSonarrKey" label="Sonarr API key" data-l10n-attrs="label" autocomplete="new-password" />
@@ -231,6 +256,9 @@
                 <input is="emby-checkbox" type="checkbox" id="ecSpecials" />
                 <span data-l10n>Include specials (season 0)</span>
             </label>
+            </details>
+            <details class="ecGroup" id="ecBadgesGroup">
+            <summary><span data-l10n>Poster badges</span><span class="ecGroupState" id="ecBadgesState"></span></summary>
             <label class="checkboxContainer" data-since="1">
                 <input is="emby-checkbox" type="checkbox" id="ecMissingBadges" />
                 <span data-l10n>Show missing-episode badges on series and season posters</span>
@@ -274,6 +302,22 @@
                     </div>
                 </div>
             </div>
+            </details>
+            <details class="ecGroup" id="ecNotifyGroup">
+            <summary><span data-l10n>Notifications</span><span class="ecGroupState" id="ecNotifyState"></span></summary>
+            <label class="checkboxContainer" data-since="5">
+                <input is="emby-checkbox" type="checkbox" id="ecNotifyFull" />
+                <span data-l10n>Notify when a full scan ends (scheduled, or started on this page)</span>
+            </label>
+            <label class="checkboxContainer" data-since="5">
+                <input is="emby-checkbox" type="checkbox" id="ecNotifySeries" />
+                <span data-l10n>Also notify for single-series scans and the automatic refreshes after episode files change</span>
+            </label>
+            <div class="fieldDescription">
+                <p data-l10n>Emby sends these through the notification services set up under Settings > Notifications. There, choose the Episode Compass events to send (scan completed, needs attention, failed, cancelled or interrupted) and who receives them. Nothing is sent until you add them there.</p>
+                <p data-l10n>One message per scan, with counts only: no series names, addresses or keys. Details stay on this page.</p>
+            </div>
+            </details>
             </fieldset>
             <!-- Outside the fieldset so Save can explain why nothing changes while settings are locked. -->
             <div class="ecRow">

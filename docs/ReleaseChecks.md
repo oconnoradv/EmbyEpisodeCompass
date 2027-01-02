@@ -30,6 +30,16 @@ The owner's human review of the AI-written code: **ONGOING** (as of 2026-12-31).
 - Accept all and selected gaps of a series, undo one and all, and check the card, state and badges after each rescan.
 - Give a series and one of its seasons a WebP poster: after a scan both appear under Artwork without badges, with links
   that open the right items. Replace them with JPEG in Emby, rescan, and check the entries clear and the badges appear.
+- Episode sources, on Emby Server 4.9 and 4.11: with missing-episode placeholders shown in Emby, put Emby metadata first
+  and check a series with a known gap is **Missing** with source *Emby (TheTVDB)* or *Emby (TheMovieDb)*, and that a
+  series without placeholders falls through to the next source with a note. Set one series to each single source and
+  back to Automatic. Check that upgrading from an earlier version keeps Sonarr then TVmaze and does not ask for a scan.
+  Only then consider turning Emby metadata on by default.
+- Notifications: check that the five Episode Compass events appear under Emby's **Settings > Notifications** (and the
+  category name renders), and that completed, needs-attention, failed and cancelled scans each send one message. Restart
+  Emby during a full scan and check for one interrupted message. Check the two plugin settings switch delivery.
+- Settings groups: open and close each group, check the summaries, that a new or invalid field opens its group, and the
+  source order controls with keyboard and screen reader.
 
 ## Current evidence (0.2.0-beta.1)
 

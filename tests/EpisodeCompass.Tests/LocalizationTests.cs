@@ -138,7 +138,7 @@ public class LocalizationTests
         var script = File.ReadAllText(Path.Combine(Configuration, "configPage.js"));
         foreach (Match call in Regex.Matches(script, @"\bt\('((?:[^'\\]|\\.)*)'"))
             strings.Add(Unescape(call.Groups[1].Value));
-        foreach (Match map in Regex.Matches(script, @"var (?:stateLabels|airingLabels|kindLabels|emptyMessages|scanStates) = \{([\s\S]*?)\};"))
+        foreach (Match map in Regex.Matches(script, @"var (?:stateLabels|airingLabels|kindLabels|emptyMessages|scanStates|sourceNames|sourceHelp|sourceOnly) = \{([\s\S]*?)\};"))
             foreach (Match value in Regex.Matches(map.Groups[1].Value, @":\s*'((?:[^'\\]|\\.)*)'"))
                 strings.Add(Unescape(value.Groups[1].Value));
         var markup = File.ReadAllText(Path.Combine(Configuration, "configPage.html"));
