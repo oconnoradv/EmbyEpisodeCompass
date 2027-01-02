@@ -41,12 +41,13 @@ The owner's human review of the AI-written code: **ONGOING** (as of 2026-12-31).
 - Settings groups: open and close each group, check the summaries, that a new or invalid field opens its group, and the
   source order controls with keyboard and screen reader.
 
-## Current evidence (0.2.0-beta.1)
+## Current evidence (0.2.0-beta.5)
 
-Automated only so far: build and tests on .NET 8 and .NET 10, including the control-panel localization module and
-catalogs run in a JavaScript engine (Jint, test-only). Not yet checked on a real server: the new matching, alternate
-episode lists (live TVmaze data), display-order reasons, ignore list, the translated page, and badge words drawn in a
-browser. The German badge lettering has not been visually reviewed.
+Automated only so far: build and tests on .NET 8 and .NET 10 (148 tests), including the control-panel localization
+module and catalogs run in a JavaScript engine (Jint, test-only). Not yet checked on a real server: the new matching,
+alternate episode lists (live TVmaze data), display-order reasons, ignore list, the translated page, badge words drawn
+in a browser, and, new in Beta 5, the source order, Emby metadata as a source, per-series sources, scan notifications
+and the grouped settings. The German badge lettering has not been visually reviewed.
 
 ## Evidence for 0.1.0
 
